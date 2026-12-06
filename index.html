@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#183642">
+  <meta name="description" content="STUDY WORLD・STUDY TRIGGER・スタディレーサーズなど、ブラウザですぐ遊べる学習用ゲームをまとめたポータルサイト。">
+  <title>STUDY GAME WORLD — 学習用ゲーム ポータル</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">メインコンテンツへ移動</a>
+
+  <div class="portal-shell">
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="STUDY GAME WORLD トップへ">
+          <span class="brand-mark" aria-hidden="true">学</span>
+          <span class="brand-text">
+            <strong id="site-title">STUDY GAME WORLD</strong>
+            <small id="site-eyebrow">学習用ゲーム ポータル</small>
+          </span>
+        </a>
+
+        <nav class="header-nav" aria-label="ページ内メニュー">
+          <a href="#catalog">ゲーム一覧</a>
+          <a href="#featured">ピックアップ</a>
+          <a href="#how-to-add">先生・制作者向け</a>
+        </nav>
+
+        <div class="a11y-toolbar" role="group" aria-label="表示設定">
+          <div class="scale-switcher" role="group" aria-label="文字サイズ">
+            <button type="button" class="chip-btn" data-text-scale="1" aria-pressed="true" title="文字サイズ：標準">あ</button>
+            <button type="button" class="chip-btn" data-text-scale="1.15" aria-pressed="false" title="文字サイズ：大きめ">あ+</button>
+            <button type="button" class="chip-btn" data-text-scale="1.3" aria-pressed="false" title="文字サイズ：特大">あ++</button>
+          </div>
+          <button type="button" class="chip-btn" id="reduce-motion-btn" aria-pressed="false">動きをひかえめ</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section id="top" class="hero-band">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">EXPLORE · LEARN · PLAY</p>
+            <h1 id="hero-heading">あそびながら、<br><em>学びが広がる。</em></h1>
+            <p class="hero-lead" id="hero-lead"></p>
+
+            <div class="hero-actions">
+              <a class="btn btn-gold" href="#catalog">ゲームをえらぶ <span aria-hidden="true">↓</span></a>
+              <button type="button" class="btn btn-outline-light" id="hero-featured-detail">STUDY WORLD の遊び方</button>
+            </div>
+
+            <dl class="hero-metrics" id="hero-metrics" aria-label="ポータル概要">
+              <!-- JS で games.js から自動集計 -->
+            </dl>
+          </div>
+
+          <div class="hero-stage" aria-hidden="true">
+            <div class="hero-sun"></div>
+            <div class="hero-cloud cloud-a"></div>
+            <div class="hero-cloud cloud-b"></div>
+            <div class="iso-island">
+              <i class="iso-face-front"></i>
+              <i class="iso-face-side"></i>
+              <i class="iso-grass"></i>
+              <i class="iso-path"></i>
+              <i class="iso-house"></i>
+              <i class="iso-roof"></i>
+              <i class="iso-door"></i>
+              <i class="iso-tree tree-a"></i>
+              <i class="iso-tree tree-b"></i>
+              <i class="iso-tree tree-c"></i>
+              <i class="iso-rock"></i>
+              <i class="iso-chest"></i>
+            </div>
+            <div class="stage-caption">
+              <span class="dot"></span>
+              <span id="stage-caption-text">全3作品 公開中・すぐ遊べます</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="catalog" class="section catalog-section" aria-labelledby="catalog-title">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <p class="section-eyebrow">GAME CATALOG</p>
+              <h2 id="catalog-title">あそべる学習ゲーム一覧</h2>
+            </div>
+            <p class="result-count" id="result-count" aria-live="polite"></p>
+          </div>
+
+          <div class="filter-bar" role="search" aria-label="ゲームの絞り込み">
+            <label class="search-field">
+              <span class="sr-only">キーワードで探す</span>
+              <input
+                type="search"
+                id="search-input"
+                placeholder="ゲーム名・単元・キーワードで検索（例：小数、分数、比、レース、3D）"
+                autocomplete="off"
+              >
+            </label>
+
+            <div class="filter-groups">
+              <div class="filter-pills" id="subject-filters" role="group" aria-label="教科で絞り込み">
+                <!-- JS で生成 -->
+              </div>
+              <label class="grade-select-wrap">
+                <span>学年</span>
+                <select id="grade-filter">
+                  <option value="all">すべての学年</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="game-grid" id="game-grid">
+            <!-- JS で描画 -->
+          </div>
+
+          <div class="empty-state" id="empty-state" hidden>
+            <h3>条件に合うゲームが見つかりませんでした</h3>
+            <p>検索キーワードや学年フィルターをリセットすると、すべてのゲームが表示されます。</p>
+            <button type="button" class="btn btn-primary" id="reset-filters-btn">絞り込みをリセット</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="featured" class="section featured-section" aria-labelledby="featured-title">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <p class="section-eyebrow">FEATURED GAME</p>
+              <h2 id="featured-title">ピックアップ作品</h2>
+            </div>
+            <p class="section-note">最新作のくわしい内容・学習単元を紹介しています。</p>
+          </div>
+
+          <div id="featured-container">
+            <!-- JS で描画 -->
+          </div>
+        </div>
+      </section>
+
+      <section id="how-to-add" class="section guide-section" aria-labelledby="guide-title">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <p class="section-eyebrow">FOR TEACHERS &amp; CREATORS</p>
+              <h2 id="guide-title">安心設計と新しいゲームの追加方法</h2>
+            </div>
+            <p class="section-note">学校の Chromebook・iPad や家庭のパソコンから、ログイン不要ですぐ参加できます。</p>
+          </div>
+
+          <div class="guide-grid">
+            <article class="guide-card">
+              <span class="step-badge">安心設計</span>
+              <h3>ログイン不要・端末内保存</h3>
+              <p>
+                収録している全ゲームは氏名入力や外部送信を行わず、ブラウザ内だけで動作します。共用端末向けのゲストモードやリセット機能も備えています。
+              </p>
+            </article>
+
+            <article class="guide-card">
+              <span class="step-badge">追加方法</span>
+              <h3><code>games.js</code> に1件追記</h3>
+              <p>
+                新しく作ったゲームの公開 URL やフォルダ情報を <code>games.js</code> に書き足すだけで、カード・検索・詳細モーダルに自動反映されます。
+              </p>
+            </article>
+
+            <article class="guide-card">
+              <span class="step-badge">公開運用</span>
+              <h3>GitHub Pages で自動更新</h3>
+              <p>
+                リポジトリへ push すると GitHub Actions が数秒でサイトを更新します。児童にはこのポータルの URL を1つ伝えるだけで全ゲームへ案内できます。
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>STUDY GAME WORLD — 学習用ゲーム ポータル</strong>
+          <p>端末内完結・外部送信なしの安心設計で、家庭や学校でも使いやすい学習ゲーム集を目指しています。</p>
+        </div>
+        <div class="footer-links">
+          <a href="#top">ページの先頭へ ↑</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ゲーム詳細モーダル -->
+  <dialog id="game-dialog" class="game-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-header">
+      <div>
+        <p class="dialog-eyebrow" id="dialog-eyebrow"></p>
+        <h2 id="dialog-title"></h2>
+      </div>
+      <button type="button" class="dialog-close" id="dialog-close" aria-label="閉じる">×</button>
+    </div>
+    <div class="dialog-body" id="dialog-body">
+      <!-- JS で描画 -->
+    </div>
+  </dialog>
+
+  <script src="./games.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

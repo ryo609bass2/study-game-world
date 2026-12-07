@@ -2,6 +2,13 @@ import { useEffect, useRef } from 'react';
 import type { Settings } from '../app/settings.ts';
 
 const notes = [261.63, 329.63, 392, 523.25, 392, 329.63, 293.66, 349.23];
+const effects = {
+  gather: [330, 440],
+  build: [261.63, 392],
+  learn: [392, 523.25, 659.25],
+  shop: [523.25, 659.25],
+  door: [329.63, 392],
+};
 
 function tone(ctx: AudioContext, frequency: number, start: number, duration: number, volume: number) {
   const oscillator = ctx.createOscillator(), gain = ctx.createGain();
@@ -43,10 +50,9 @@ export function useGameAudio(settings: Settings, playing: boolean) {
     }, 950);
     return () => clearInterval(timer);
   }, [playing, settings.bgmVolume]);
-  return (kind: 'gather' | 'build' | 'learn') => {
+  return (kind: keyof typeof effects) => {
     const ctx = context.current;
     if (ctx?.state !== 'running' || !settings.seVolume) return;
-    const melody = kind === 'learn' ? [392, 523.25, 659.25] : kind === 'build' ? [261.63, 392] : [330, 440];
-    melody.forEach((note, i) => tone(ctx, note, ctx.currentTime + .1 * i, .38, settings.seVolume * .00065));
+    effects[kind].forEach((note, i) => tone(ctx, note, ctx.currentTime + .1 * i, .38, settings.seVolume * .00065));
   };
 }

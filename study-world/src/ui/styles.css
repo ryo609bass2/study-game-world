@@ -140,6 +140,8 @@
     display: flex; gap: 5px; max-width: calc(100% - 28px); padding: 6px; pointer-events: auto;
   }
   .game-nav button { white-space: nowrap; }
+  .house-nav button { min-width: 0; white-space: normal; }
+  .house-hud .world-label, .house-hud .context-button { min-width: 0; max-width: calc(100% - 28px); overflow-wrap: anywhere; }
   .touch-controls { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 1; }
   @media (any-pointer: coarse) {
     .touch-controls { display: block; }
@@ -156,6 +158,8 @@
   .build-controls { position: absolute; right: 16px; bottom: max(30px, env(safe-area-inset-bottom)); width: min(370px, calc(100vw - 32px)); padding: 15px; }
   .build-controls h2 { font-size: 1.18em; }
   .build-position { font-weight: 700; }
+  .furniture-controls { max-height: calc(100% - 70px); overflow: auto; }
+  .furniture-controls small, .furniture-controls p { overflow-wrap: anywhere; }
   .save-indicator {
     position: fixed; z-index: 2; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
     font-size: .74em; color: #143e3a; background: #fff8e9f4; border-radius: 12px; padding: 4px 9px; pointer-events: none;
@@ -235,6 +239,18 @@
   .catalog li > div, .inventory-list li > span, .map-list li > div { flex: 1; }
   .catalog p { margin: .15em 0; font-size: .83em; }
   .catalog small, .inventory-list small, .map-list small { display: block; font-size: .82em; }
+  .tab-row { display: flex; flex-wrap: wrap; gap: 7px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+  .tab-row > button, .furniture-panel button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .furniture-list, .furniture-list li { min-width: 0; }
+  .furniture-list li { flex-wrap: wrap; }
+  .furniture-list li > .furniture-details { display: grid; gap: 4px; flex: 1 1 9em; min-width: 0; overflow-wrap: anywhere; }
+  .furniture-list li > .furniture-actions { flex: 0 1 auto; min-width: 0; }
+  .furniture-icon {
+    display: grid; place-items: center; flex: none; width: 45px; height: 45px; border-radius: 10px;
+    background: #e9dec8; color: #5a442d; font-size: 1.4rem;
+  }
+  .furniture-tag { color: #4e604f; }
+  .furniture-badge { justify-self: start; max-width: 100%; padding: .15em .45em; border-radius: 6px; background: #e5efe4; color: var(--deep); }
   .collection-list li { padding: .45em; border-bottom: 1px solid var(--line); }
   .table-scroll { overflow: auto; }
   table { width: 100%; border-collapse: collapse; font-size: .85em; }
@@ -250,6 +266,8 @@
     .hero-art { min-height: 320px; }
     .objective { top: 88px; }
     .hud-top .resource { padding: 4px 5px; }
+    .house-nav { width: max-content; }
+    .house-hud .context-button { bottom: max(123px, calc(env(safe-area-inset-bottom) + 113px)); }
   }
   @media (max-width: 599px) {
     .hero { display: flex; flex-direction: column; align-items: stretch; }
@@ -267,7 +285,22 @@
     .joystick, .touch-actions { bottom: 110px; }
     .joystick { left: 7px; width: 78px; height: 78px; }
     .touch-actions { right: 7px; }
-    .activity-icon, .catalog .building-icon { display: none; }
+    .activity-icon, .catalog .building-icon, .furniture-icon { display: none; }
+    .house-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: calc(100% - 28px); }
+    .house-nav button { padding: .3em; }
+    .house-hud .context-button { bottom: max(155px, calc(env(safe-area-inset-bottom) + 130px)); }
+  }
+  @media (max-width: 899px) and (any-pointer: coarse) {
+    .world-canvas[data-world^="house-"] + .touch-controls :is(.joystick, .touch-actions) {
+      bottom: max(118px, calc(env(safe-area-inset-bottom) + 104px));
+    }
+    .house-hud .context-button { bottom: max(235px, calc(env(safe-area-inset-bottom) + 221px)); }
+  }
+  @media (max-width: 599px) and (any-pointer: coarse) {
+    .world-canvas[data-world^="house-"] + .touch-controls :is(.joystick, .touch-actions) {
+      bottom: max(192px, calc(env(safe-area-inset-bottom) + 167px));
+    }
+    .house-hud .context-button { bottom: max(310px, calc(env(safe-area-inset-bottom) + 285px)); }
   }
   @media (max-height: 640px) and (min-width: 600px) {
     .hero { padding-top: 15px; }

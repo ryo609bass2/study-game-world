@@ -8,6 +8,8 @@ import type { ExactNumber, UnitId } from '../learning/math.ts';
 import { achievements, treasures } from '../progression/levels.ts';
 import { maps } from '../worlds/maps.ts';
 import { nodeDefinitions } from '../app/domain.ts';
+import { furnitureIds, furniturePlacementError, isEnterableBuilding, maxTotalFurniture } from '../furniture/catalog.ts';
+import type { FurnitureItem, FurniturePlacement } from '../furniture/catalog.ts';
 
 const oneOf = (x: unknown, values: readonly unknown[]) => values.includes(x);
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -38,6 +40,16 @@ function isPlacement(x: unknown): x is Placement {
 
 function isBuilding(x: unknown): x is Building {
   return isObject(x) && id(x.instanceId) && buildingId(x.buildingId) && (x.placement === null || isPlacement(x.placement));
+}
+
+const furnitureId = (x: unknown) => oneOf(x, furnitureIds);
+
+function isFurniturePlacement(x: unknown): x is FurniturePlacement {
+  return isObject(x) && id(x.houseId) && int(x.x, -4, 3) && int(x.z, -4, 3) && x.y === 0 && oneOf(x.rotation, [0, 90, 180, 270]);
+}
+
+function isFurnitureItem(x: unknown): x is FurnitureItem {
+  return isObject(x) && id(x.instanceId) && furnitureId(x.furnitureId) && (x.placement === null || isFurniturePlacement(x.placement));
 }
 
 function validSettings(x: unknown) {
@@ -161,6 +173,20 @@ export function parseBackup(input: string): Save {
   check(attempts.size === history.length && p.counters.resolved === history.filter(a => a.resolved).length, '学習履歴と進行状況が一致していません。');
   const events = new Set(raw.appliedEventIds as unknown[]);
   check(validSession(l.suspendedSession, attempts, events) && validSession(l.tutorialSession, attempts, events, 'tutorial'), '中断ミッションを復元できません。');
+  // Ver.1.0 のセーブには家具の項目がないため、空の状態を補う（schemaVersion 1 のまま後方互換）。
+  if (raw.furniture === undefined) raw.furniture = [];
+  if (raw.furnitureUndo === undefined) raw.furnitureUndo = null;
+  check(list(raw.furniture, isFurnitureItem, maxTotalFurniture), '家具データが無効です。');
+  const furniture = raw.furniture as FurnitureItem[];
+  check(set(furniture.map(f => f.instanceId), id), '家具のIDが重複しています。');
+  const placedHouses = new Set(buildings.filter(b => isEnterableBuilding(b.buildingId) && b.placement !== null).map(b => b.instanceId));
+  check(furniture.every(f => !f.placement || (placedHouses.has(f.placement.houseId) && !furniturePlacementError(furniture, f, f.placement))),
+    '家具の配置先または位置が無効です。');
+  const furnitureUndo = raw.furnitureUndo;
+  check(furnitureUndo === null || (isObject(furnitureUndo) && typeof furnitureUndo.instanceId === 'string' &&
+    furniture.some(f => f.instanceId === furnitureUndo.instanceId) &&
+    (furnitureUndo.placement === null || (isFurniturePlacement(furnitureUndo.placement) && placedHouses.has(furnitureUndo.placement.houseId)))),
+  '家具の操作履歴が無効です。');
   return raw as unknown as Save;
 }
 

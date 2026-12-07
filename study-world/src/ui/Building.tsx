@@ -2,6 +2,7 @@ import { buildingIds, catalog, resourceIds, resources } from '../building/catalo
 import type { Building, BuildingId, Placement } from '../building/catalog.ts';
 import type { Material } from '../learning/session.ts';
 import type { Save } from '../app/state.ts';
+import { isEnterableBuilding } from '../furniture/catalog.ts';
 import { ResourceBar } from './components.tsx';
 
 export function CraftPanel({ save, busy, craft, buy, buyMaterial, shop }: {
@@ -46,7 +47,9 @@ export function Inventory({ save, isHome, busy, choose, store, undo, craft }: {
     {!isHome && <p>建築はマイアイランドでできるよ。</p>}
     {!save.buildings.length && <p>作った建物はここに入るよ。</p>}
     <ul className="inventory-list">{save.buildings.map(b => <li key={b.instanceId}>
-      <span><b>{catalog[b.buildingId].name}</b><small>{b.placement ? '配置済み' : '収納中'}</small></span>
+      <span><b>{catalog[b.buildingId].name}</b><small>{!b.placement ? '収納中' : isEnterableBuilding(b.buildingId)
+        ? `配置済み・家具${save.furniture.filter(item => item.placement?.houseId === b.instanceId).length}個`
+        : '配置済み'}</small></span>
       <div className="button-row">
         <button disabled={!isHome || busy} onClick={() => choose(b)}>{b.placement ? '移動する' : '配置する'}</button>
         {b.placement && <button disabled={!isHome || busy} onClick={() => store(b.instanceId)}>収納する</button>}
@@ -62,12 +65,7 @@ export function BuildingControls({ building, placement, error, busy, rotate, mov
   return <aside className="build-controls" aria-label="建築操作">
     <h2>{catalog[building.buildingId].name}</h2>
     <p>地面を選ぶか、ボタンで1マスずつ動かそう。</p>
-    <div className="button-row" aria-label="位置調整">
-      <button aria-label="北へ1マス" onClick={() => move(0, -1)}>↑</button>
-      <button aria-label="西へ1マス" onClick={() => move(-1, 0)}>←</button>
-      <button aria-label="南へ1マス" onClick={() => move(0, 1)}>↓</button>
-      <button aria-label="東へ1マス" onClick={() => move(1, 0)}>→</button>
-    </div>
+    <GridMoveButtons move={move} />
     <p className="build-position" role="status">X {placement.x}　Z {placement.z}　{placement.rotation}°<br />{error ?? '配置できます'}</p>
     <div className="button-row">
       <button onClick={rotate}>回転</button>
@@ -75,4 +73,13 @@ export function BuildingControls({ building, placement, error, busy, rotate, mov
       <button onClick={close}>戻る</button>
     </div>
   </aside>;
+}
+
+export function GridMoveButtons({ move, disabled = false }: { move: (x: number, z: number) => void; disabled?: boolean }) {
+  return <div className="button-row" role="group" aria-label="位置調整">
+    <button disabled={disabled} aria-label="北へ1マス" onClick={() => move(0, -1)}>↑</button>
+    <button disabled={disabled} aria-label="西へ1マス" onClick={() => move(-1, 0)}>←</button>
+    <button disabled={disabled} aria-label="南へ1マス" onClick={() => move(0, 1)}>↓</button>
+    <button disabled={disabled} aria-label="東へ1マス" onClick={() => move(1, 0)}>→</button>
+  </div>;
 }

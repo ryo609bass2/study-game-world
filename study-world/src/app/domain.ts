@@ -7,6 +7,8 @@ import type { AvatarConfig } from './avatar.ts';
 import type { Settings } from './settings.ts';
 import type { Save } from './state.ts';
 import type { WorldId } from '../worlds/maps.ts';
+import { furnitureCatalog, furniturePlacementError, isEnterableBuilding, maxTotalFurniture } from '../furniture/catalog.ts';
+import type { FurnitureId, FurniturePlacement } from '../furniture/catalog.ts';
 
 export class RuleError extends Error {}
 
@@ -48,7 +50,31 @@ export type Command = LearningCommand
   | { type: 'undo' }
   | { type: 'travel'; world: WorldId }
   | { type: 'explore'; world: WorldId; marker: string; at: { x: number; z: number }; eventId: string }
-  | { type: 'cooldown'; ms: number };
+  | { type: 'cooldown'; ms: number }
+  | { type: 'buy-furniture'; furnitureId: FurnitureId; instanceId: string }
+  | { type: 'place-furniture'; instanceId: string; placement: FurniturePlacement | null }
+  | { type: 'undo-furniture'; houseId: string };
+
+/** 配置済みで中に入れる家（小さな家）。 */
+function placedHouse(s: Save, houseId: string) {
+  return s.buildings.find(b => b.instanceId === houseId && b.placement !== null && isEnterableBuilding(b.buildingId));
+}
+
+function copyFurniturePlacement(p: FurniturePlacement): FurniturePlacement {
+  return { houseId: p.houseId, x: p.x, y: 0, z: p.z, rotation: p.rotation };
+}
+
+/** 家を収納したとき、その家の家具をすべて持ち物へ戻し、関係する取り消し履歴を消す。 */
+function collectFurniture(s: Save, houseId: string) {
+  const collected = new Set<string>();
+  for (const item of s.furniture) {
+    if (item.placement?.houseId !== houseId) continue;
+    item.placement = null;
+    collected.add(item.instanceId);
+  }
+  const undo = s.furnitureUndo;
+  if (undo && (undo.placement?.houseId === houseId || collected.has(undo.instanceId))) s.furnitureUndo = null;
+}
 
 function sessionOf(s: Save, id: string): Session {
   const session = [s.learning.tutorialSession, s.learning.suspendedSession].find(current => current?.id === id);
@@ -267,6 +293,7 @@ export function update(previous: Save, action: Command): Save {
       }
       s.undo = action.type === 'undo' ? null : { instanceId: building.instanceId, placement: building.placement };
       building.placement = edit.placement;
+      if (edit.placement === null && isEnterableBuilding(building.buildingId)) collectFurniture(s, building.instanceId);
       if (edit.placement && !s.progress.firstPlacedBuildingIds.includes(building.buildingId)) {
         grant(s, 'placed:' + building.buildingId, {}, 10);
         addUnique(s.progress.firstPlacedBuildingIds, building.buildingId);
@@ -299,6 +326,48 @@ export function update(previous: Save, action: Command): Save {
       addUnique(s.progress.achievements, 'bridge');
       break;
     case 'explore': explore(s, action); break;
+    case 'buy-furniture': {
+      requireRule(s.progress.firstPlacedBuildingIds.includes('house_small'), 'まず最初の家を置こう。');
+      requireRule(Object.hasOwn(furnitureCatalog, action.furnitureId), 'この家具は見つかりません。');
+      requireRule(s.furniture.length < maxTotalFurniture, '持てる家具の上限（200個）に達しています。');
+      requireRule(!s.furniture.some(f => f.instanceId === action.instanceId), 'この家具は取得済みです。');
+      const def = furnitureCatalog[action.furnitureId];
+      grant(s, 'buy-furniture:' + action.instanceId, { coin: -def.price });
+      s.furniture.push({ instanceId: action.instanceId, furnitureId: action.furnitureId, placement: null });
+      break;
+    }
+    case 'place-furniture': {
+      requireRule(s.world.lastSafeWorldId === 'home', '模様替えはマイアイランドの家で行えます。');
+      const item = s.furniture.find(f => f.instanceId === action.instanceId);
+      requireRule(item, '持ち物から家具を選んでください。');
+      const next = action.placement ? copyFurniturePlacement(action.placement) : null;
+      if (next) {
+        requireRule(placedHouse(s, next.houseId), '配置先の家が見つかりません。');
+        const error = furniturePlacementError(s.furniture, item, next);
+        requireRule(!error, error ?? '');
+      }
+      s.furnitureUndo = { instanceId: item.instanceId, placement: item.placement ? copyFurniturePlacement(item.placement) : null };
+      item.placement = next;
+      break;
+    }
+    case 'undo-furniture': {
+      requireRule(s.world.lastSafeWorldId === 'home', '模様替えはマイアイランドの家で行えます。');
+      requireRule(placedHouse(s, action.houseId), 'この家では取り消せません。');
+      const undo = s.furnitureUndo;
+      requireRule(undo, '取り消せる模様替え操作がありません。');
+      const item = s.furniture.find(f => f.instanceId === undo.instanceId);
+      requireRule(item, '対象の家具が見つかりません。');
+      requireRule(item.placement?.houseId === action.houseId || undo.placement?.houseId === action.houseId, 'この家では取り消せません。');
+      const previous = undo.placement ? copyFurniturePlacement(undo.placement) : null;
+      if (previous) {
+        requireRule(placedHouse(s, previous.houseId), '配置先の家が見つかりません。');
+        const error = furniturePlacementError(s.furniture, item, previous);
+        requireRule(!error, error ?? '');
+      }
+      item.placement = previous;
+      s.furnitureUndo = null;
+      break;
+    }
     case 'cooldown':
       for (const id of Object.keys(s.world.nodeCooldownMs)) {
         const left = s.world.nodeCooldownMs[id] - Math.max(0, Math.min(30_000, action.ms));

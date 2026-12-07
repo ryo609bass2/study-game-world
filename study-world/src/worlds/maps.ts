@@ -1,7 +1,7 @@
 import type { Platform, Point, Rect } from './geometry.ts';
 
 export type WorldId = 'home' | 'hub' | 'greenwood_mine' | 'sky_park';
-export type MarkerKind = 'chest' | 'portal' | 'npc' | 'node' | 'workbench' | 'mining' | 'bridge' | 'obby';
+export type MarkerKind = 'chest' | 'portal' | 'npc' | 'node' | 'workbench' | 'mining' | 'bridge' | 'obby' | 'door';
 
 export interface Marker extends Point {
   id: string;
@@ -12,7 +12,7 @@ export interface Marker extends Point {
 }
 
 export interface MapDef {
-  id: WorldId | `obby-${string}`;
+  id: WorldId | `obby-${string}` | `house-${string}`;
   name: string;
   spawn: Point;
   platforms: Platform[];

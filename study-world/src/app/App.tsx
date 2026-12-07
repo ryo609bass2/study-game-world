@@ -8,18 +8,24 @@ import { defaultAvatar } from './avatar.ts';
 import { defaults, support } from './settings.ts';
 import { nearestMarker } from './domain.ts';
 import type { Command } from './domain.ts';
-import type { Point } from '../worlds/geometry.ts';
+import { overlaps, overlapsAvatar, recoverPosition } from '../worlds/geometry.ts';
+import type { Point, Rect } from '../worlds/geometry.ts';
 import { bridgePlatform, maps, mineBarriers } from '../worlds/maps.ts';
 import type { Marker, WorldId } from '../worlds/maps.ts';
 import type { Session, SessionOptions } from '../learning/session.ts';
 import { catalog, footprint, placementError, resources } from '../building/catalog.ts';
 import type { Building, BuildingId, Placement, Rotation } from '../building/catalog.ts';
+import { defaultFurniturePlacement, furnitureCatalog, furnitureFootprint, furniturePlacementError, furniturePlayerError,
+  houseDoorPoint, houseExitPoint, isEnterableBuilding, makeRoomMap, nearestHouseEntrance, nearestInteractiveFurniture,
+  roomExitPoint, roomExitRadius, roomSpawn } from '../furniture/catalog.ts';
+import type { FurnitureId, FurnitureItem, FurniturePlacement } from '../furniture/catalog.ts';
 import { makeObby } from '../minigames/obby.ts';
 import { levelAt, maxLevel, xpAt } from '../progression/levels.ts';
 import { downloadBackup, parseBackup, resetSave } from '../persistence/backup.ts';
 import { Modal, ResourceBar } from '../ui/components.tsx';
 import { MissionForm, QuestionView, Results, modeLabels, tutorialOptions } from '../ui/Mission.tsx';
 import { BuildingControls, CraftPanel, Inventory } from '../ui/Building.tsx';
+import { FurnitureControls, FurnitureInventory, FurnitureShopPanel } from '../ui/Furniture.tsx';
 import { AvatarFields, CollectionPanel, ProfilePanel, RecordsPanel, SettingsPanel } from '../ui/SettingsPanel.tsx';
 import { useGameAudio } from '../ui/audio.ts';
 import { Title } from '../ui/Title.tsx';
@@ -27,7 +33,7 @@ import { Title } from '../ui/Title.tsx';
 const WorldView = lazy(() => import('../engine/WorldView.tsx'));
 const store = new Store();
 type Panel = 'profiles' | 'setup' | 'mission' | 'question' | 'results' | 'menu' | 'map' | 'build' | 'craft' |
-  'shop' | 'settings' | 'profile' | 'records' | 'collection' | 'data' | 'dialogue' | 'exit' | null;
+  'shop' | 'furniture-shop' | 'furniture' | 'settings' | 'profile' | 'records' | 'collection' | 'data' | 'dialogue' | 'exit' | null;
 type Intent = 'island' | 'quick';
 const uid = () => crypto.randomUUID();
 const objectives = {
@@ -40,6 +46,15 @@ const objectives = {
   done: ['島を探検しよう', 'マップで行き先を選べるよ。'],
 };
 const unlockText = { home: '', hub: '最初の家を置こう', greenwood_mine: '中央広場の案内係に話そう', sky_park: '島から学習ミッションを1回達成しよう' };
+const furnitureDirections = new Map<string, Point>([
+  ['ArrowUp', { x: 0, z: -1 }], ['KeyW', { x: 0, z: -1 }],
+  ['ArrowLeft', { x: -1, z: 0 }], ['KeyA', { x: -1, z: 0 }],
+  ['ArrowDown', { x: 0, z: 1 }], ['KeyS', { x: 0, z: 1 }],
+  ['ArrowRight', { x: 1, z: 0 }], ['KeyD', { x: 1, z: 0 }],
+]);
+const furnitureLabels = {
+  study: '学習机で勉強する', records: '本棚を見る', bed: 'ベッドで休む', sofa: 'ソファで休む', chest: 'チェストを見る',
+};
 
 export default function App() {
   const { save, busy, error, pending } = useSyncExternalStore(store.subscribe, store.snapshot);
@@ -50,6 +65,7 @@ export default function App() {
   const [profilesReady, setProfilesReady] = useState(false);
   const [draftSettings, setDraftSettings] = useState(defaults);
   const [avatar, setAvatar] = useState(defaultAvatar);
+  const livePosition = useRef<Point>(maps.home.spawn);
   const [position, setPosition] = useState<Point>(maps.home.spawn);
   const [worldKey, setWorldKey] = useState(0);
   const [unavailable, setUnavailable] = useState(false);
@@ -59,7 +75,13 @@ export default function App() {
   const [status, setStatus] = useState('');
   const [dialogue, setDialogue] = useState({ title: '', text: '' });
   const [build, setBuild] = useState<{ id: string; placement: Placement } | null>(null);
-  const [confirm, setConfirm] = useState<{ text: string; run: () => Promise<void> } | null>(null);
+  const [activeHouseId, setActiveHouseId] = useState<string | null>(null);
+  const [homeReturnSpawn, setHomeReturnSpawn] = useState<Point | null>(null);
+  const [furnitureBuild, setFurnitureBuild] = useState<{ id: string; placement: FurniturePlacement } | null>(null);
+  const [litLamps, setLitLamps] = useState<Record<string, boolean>>({});
+  const [shopTab, setShopTab] = useState<'buildings' | 'furniture'>('buildings');
+  const [confirm, setConfirm] = useState<{ text: string; run: () => Promise<void>; housing?: boolean } | null>(null);
+  const afterSaveRetry = useRef<(() => void) | null>(null);
   const [tracked, setTracked] = useState<string>();
   const [guide, setGuide] = useState(true);
   const [obby, setObby] = useState(false);
@@ -84,18 +106,57 @@ export default function App() {
   }, [worldId, repaired, save?.world]);
   const course = useMemo(() => obby && session?.mode === 'obby' ? makeObby(session.checkpointId, session.actionDifficulty) : null,
     [obby, session?.mode, session?.checkpointId, session?.actionDifficulty]);
-  const map = course?.map ?? world;
-  const visibleBuildings = useMemo((): VisualBuilding[] => worldId === 'home' && !course && save
-    ? save.buildings.flatMap(b => b.placement && b.instanceId !== build?.id
-      ? [{ id: b.instanceId, type: b.buildingId, area: footprint(b.buildingId, b.placement), rotation: b.placement.rotation }] : [])
-    : [], [worldId, save?.buildings, build?.id, !!course]);
+  const houses = useMemo(() => save?.buildings.filter(b => b.placement && isEnterableBuilding(b.buildingId)) ?? [], [save?.buildings]);
+  const houseNumber = houses.findIndex(house => house.instanceId === activeHouseId) + 1;
+  const roomName = houses.length > 1 ? `小さな家 #${houseNumber}` : '小さな家';
+  const room = useMemo(() => activeHouseId && houseNumber ? makeRoomMap(activeHouseId, roomName) : null,
+    [activeHouseId, houseNumber, roomName]);
+  const indoor = !!room && !course;
+  const map = course?.map ?? room ?? world;
+  const spawn = !course && !room && worldId === 'home' ? homeReturnSpawn ?? map.spawn : map.spawn;
+  const outdoorBuildings = useMemo((): VisualBuilding[] => save?.buildings.flatMap(b => b.placement ? [{
+    id: b.instanceId, type: b.buildingId, kind: 'building', area: footprint(b.buildingId, b.placement),
+    rotation: b.placement.rotation, walkable: b.buildingId === 'stone_path',
+  }] : []) ?? [], [save?.buildings]);
+  const roomFurniture = useMemo(() => save?.furniture.flatMap(item => item.placement && item.placement.houseId === activeHouseId
+    ? [{ ...item, placement: item.placement }] : []) ?? [], [save?.furniture, activeHouseId]);
+  const rugs = useMemo(() => roomFurniture.flatMap(item => item.instanceId !== furnitureBuild?.id && furnitureCatalog[item.furnitureId].layer === 'floor'
+    ? [furnitureFootprint(item.furnitureId, item.placement)] : []), [roomFurniture, furnitureBuild?.id]);
+  const visibleBuildings = useMemo(() => {
+    if (course) return [];
+    if (indoor) return roomFurniture.filter(item => item.instanceId !== furnitureBuild?.id)
+      .map(item => visualFurniture(item, item.placement, rugs, litLamps));
+    return worldId === 'home' ? outdoorBuildings.filter(b => b.id !== build?.id) : [];
+  }, [course, indoor, roomFurniture, furnitureBuild?.id, rugs, litLamps, worldId, outdoorBuildings, build?.id]);
   const building = save?.buildings.find(b => b.instanceId === build?.id);
-  const buildError = build && building && save ? placementError(save.buildings, building, build.placement) : null;
-  const preview = useMemo(() => build && building ? {
-    id: build.id, type: building.buildingId, area: footprint(building.buildingId, build.placement), rotation: build.placement.rotation, valid: !buildError,
-  } : undefined, [build, building?.buildingId, buildError]);
-  const nearDef = !course && screen === 'world' ? nearestMarker(worldId, position, repaired) : undefined;
+  const buildError = build && building && save ?
+    placementError(save.buildings, building, build.placement) ?? buildingPlayerError(building, build.placement, position) : null;
+  const furnitureItem = save?.furniture.find(item => item.instanceId === furnitureBuild?.id);
+  const furnitureError = furnitureBuild && furnitureItem && save ?
+    furniturePlacementError(save.furniture, furnitureItem, furnitureBuild.placement) ??
+    furniturePlayerError(furnitureItem.furnitureId, furnitureBuild.placement, position) : null;
+  const preview = useMemo((): (VisualBuilding & { valid: boolean }) | undefined => {
+    if (furnitureBuild && furnitureItem) return {
+      ...visualFurniture(furnitureItem, furnitureBuild.placement, rugs, litLamps), valid: !furnitureError,
+    };
+    if (build && building) return {
+      id: build.id, type: building.buildingId, kind: 'building', area: footprint(building.buildingId, build.placement),
+      rotation: build.placement.rotation, valid: !buildError,
+    };
+  }, [furnitureBuild, furnitureItem, rugs, litLamps, furnitureError, build, building?.buildingId, buildError]);
+  const nearDef = !course && !indoor && screen === 'world' ? nearestMarker(worldId, position, repaired) : undefined;
   const near = world.markers.find(m => m.id === nearDef?.id);
+  const canEnterHouse = worldId === 'home' && screen === 'world' && !activeHouseId && !course && !unavailable;
+  const house = canEnterHouse ? nearestHouseEntrance(houses, position) : undefined;
+  const nearHouse = house?.placement && (!near || distance(position, houseDoorPoint(house.placement)) < distance(position, near)) ? house : undefined;
+  const nearExit = indoor && distance(position, roomExitPoint) <= roomExitRadius;
+  const nearFurniture = indoor && activeHouseId && save && !nearExit
+    ? nearestInteractiveFurniture(save.furniture, activeHouseId, position) : undefined;
+  const furnitureUndo = save?.furnitureUndo;
+  const undoItem = save?.furniture.find(item => item.instanceId === furnitureUndo?.instanceId);
+  const canUndoFurniture = !!(activeHouseId && undoItem &&
+    (furnitureUndo?.placement?.houseId === activeHouseId || undoItem.placement?.houseId === activeHouseId));
+  const editing = !!build || !!furnitureBuild;
   const gate = !!course && Math.hypot(position.x - course.gate.x, position.z - course.gate.z) <= 2.3;
   const showUnavailable = useCallback(() => setUnavailable(true), []);
   const notify = (text: string) => setStatus(text);
@@ -113,9 +174,15 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [status]);
 
-  async function dispatch(command: Command) {
+  async function dispatch(command: Command, afterSave?: () => void) {
+    const current = store.snapshot();
+    if (current.busy || current.pending) return false;
     const ok = await store.dispatch(command);
-    if (!ok) return false;
+    if (!ok) {
+      // 保存の再試行でも同じ操作を完了した画面に進める。
+      if (afterSave && store.snapshot().pending) afterSaveRetry.current = afterSave;
+      return false;
+    }
     if (command.type === 'place' || command.type === 'craft') playSound('build');
     if (command.type === 'explore') playSound('gather');
     if (command.type === 'answer' || command.type === 'guide') {
@@ -123,17 +190,18 @@ export default function App() {
       const active = [value?.learning.tutorialSession, value?.learning.suspendedSession].find(s => s?.id === command.sessionId);
       if (active?.attempts[active.questionIndex].resolved) playSound('learn');
     }
+    afterSave?.();
     return true;
   }
 
   useEffect(() => {
-    if (screen !== 'world' || !save || working || panel || course) return;
+    if (screen !== 'world' || !save || working || panel || course || activeHouseId) return;
     if (step === 'move' && Math.hypot(position.x, position.z - 18) > .8) void store.dispatch({ type: 'moved' });
     const d = world.discoveries.find(d => !save.world.discoveries.includes(d.id) &&
       (d.id !== 'woods-waterfall' || repaired) && Math.hypot(position.x - d.point.x, position.z - d.point.z) <= d.radius);
     if (d) void store.dispatch({ type: 'explore', world: worldId, marker: d.id, at: position, eventId: uid() })
       .then(ok => { if (ok) notify('発見　' + d.label + '　+15 XP'); });
-  }, [position, save, screen, panel, !!course, working]);
+  }, [position, save, screen, panel, !!course, activeHouseId, working]);
 
   async function flushTime() {
     const value = Math.floor(nodeTime.current);
@@ -163,8 +231,35 @@ export default function App() {
   }, [screen, panel, !!course, settings.sessionReminderMinutes]);
 
   function openWorld(id: WorldId) {
-    setObby(false); setScreen('world'); setPanel(null); setPosition(maps[id].spawn); setTracked(undefined); setGuide(true);
+    resetHousing();
+    setBuild(null); setObby(false); setScreen('world'); setPanel(null); placePlayer(maps[id].spawn); setTracked(undefined); setGuide(true);
     setWorldKey(k => k + 1);
+  }
+  function placePlayer(point: Point) {
+    livePosition.current = point;
+    setPosition(point);
+  }
+  function resetHousing() {
+    setActiveHouseId(null); setFurnitureBuild(null); setHomeReturnSpawn(null);
+  }
+  function enterHouse(house: Building) {
+    if (!canEnterHouse || !house.placement) return;
+    setBuild(null); setFurnitureBuild(null); setPanel(null);
+    setHomeReturnSpawn(houseExitPoint(house.placement));
+    setActiveHouseId(house.instanceId);
+    placePlayer(roomSpawn);
+    playSound('door');
+  }
+  function exitHouse() {
+    if (!activeHouseId) return;
+    const placement = houses.find(house => house.instanceId === activeHouseId)?.placement;
+    const home = maps.home;
+    const desired = placement ? houseExitPoint(placement) : home.spawn;
+    const solids = outdoorBuildings.filter(b => !b.walkable).map(b => b.area);
+    const safe = recoverPosition(desired, home.spawn, [...home.obstacles, ...solids], home.platforms);
+    setFurnitureBuild(null); setPanel(null); setActiveHouseId(null); setHomeReturnSpawn(safe);
+    placePlayer(safe);
+    playSound('door');
   }
   function enter(what: Intent, value: Save | null = save) {
     setIntent(what);
@@ -226,8 +321,9 @@ export default function App() {
         else if (save?.progress.completedQuestIds.includes('bridge-materials')) void repair();
         else mission('bridge');
         break;
+      case 'door': exitHouse(); break;
       case 'npc':
-        if (marker.id === 'hub-shop') { setPanel('shop'); return; }
+        if (marker.id === 'hub-shop') { setShopTab('buildings'); setPanel('shop'); return; }
         if (marker.id === 'hub-guide') {
           void dispatch({ type: 'hub-guide' }).then(ok => {
             if (ok) { setDialogue({ title: marker.label, text: '森林・鉱山が開いたよ。西のゲートやマップから行けるよ。' }); setPanel('dialogue'); }
@@ -239,6 +335,34 @@ export default function App() {
           setPanel('dialogue');
         } break;
     }
+  }
+  function interactFurniture(item: FurnitureItem) {
+    switch (furnitureCatalog[item.furnitureId].interaction) {
+      case 'study': mission('mining'); break;
+      case 'records': setPanel('records'); break;
+      case 'lamp': {
+        const lit = litLamps[item.instanceId] === false;
+        setLitLamps(previous => ({ ...previous, [item.instanceId]: lit }));
+        playSound('gather');
+        notify(lit ? 'ランプをつけたよ！' : 'ランプを消したよ！');
+        break;
+      }
+      case 'bed': playSound('learn'); notify('ふかふかのベッドでひと休みしたよ！'); break;
+      case 'sofa': playSound('gather'); notify('ソファでくつろいだ！'); break;
+      case 'chest': notify('チェストの中はきれいに片づいているよ！'); break;
+    }
+  }
+  const furnitureInteraction = nearFurniture && furnitureCatalog[nearFurniture.furnitureId].interaction;
+  const houseSuffix = nearHouse && houses.length > 1 ? `（小さな家 #${houses.indexOf(nearHouse) + 1}）` : '';
+  const contextLabel = nearExit ? '外に出る' : furnitureInteraction === 'lamp'
+    ? (nearFurniture && litLamps[nearFurniture.instanceId] === false ? 'ランプをつける' : 'ランプを消す')
+    : furnitureInteraction ? furnitureLabels[furnitureInteraction]
+    : nearHouse ? '家に入る' + houseSuffix : near?.label;
+  function interactNearby() {
+    if (nearExit) exitHouse();
+    else if (nearFurniture) interactFurniture(nearFurniture);
+    else if (nearHouse) enterHouse(nearHouse);
+    else if (near) interact(near);
   }
   async function gateAction() {
     if (session && gate && !session.gateReady && await dispatch({ type: 'gate', sessionId: session.id, instanceId: session.questions[session.questionIndex].instanceId })) setPanel('question');
@@ -256,16 +380,94 @@ export default function App() {
   }
   const rotate = () => setBuild(b => b && ({ ...b, placement: { ...b.placement, rotation: (b.placement.rotation + 90) % 360 as Rotation } }));
   const shift = (x: number, z: number) => setBuild(b => b && ({ ...b, placement: { ...b.placement, x: b.placement.x + x, z: b.placement.z + z } }));
+  function undoBuilding() {
+    const undo = save?.undo;
+    const item = save?.buildings.find(b => b.instanceId === undo?.instanceId);
+    const blocked = item && undo?.placement && buildingPlayerError(item, undo.placement, livePosition.current);
+    if (blocked) { notify(blocked); return; }
+    if (item?.placement && undo?.placement === null) confirmHouseStorage(item.instanceId, { type: 'undo' });
+    else void dispatch({ type: 'undo' });
+  }
+  function confirmHouseStorage(instanceId: string, command: Extract<Command, { type: 'place' | 'undo' }>) {
+    const count = save?.furniture.filter(item => item.placement?.houseId === instanceId).length ?? 0;
+    if (!count) { void dispatch(command); return; }
+    setConfirm({ housing: true, text: `この家の中に家具が${count}個置かれています。家を収納すると、中の家具はすべて持ち物に戻ります。収納しますか？`,
+      run: async () => { await dispatch(command, () => setConfirm(null)); } });
+  }
+
   async function applyPlacement() {
+    if (build && building && buildingPlayerError(building, build.placement, livePosition.current)) {
+      notify('立っている場所を空けよう。');
+      return;
+    }
     if (build && !buildError && await dispatch({ type: 'place', instanceId: build.id, placement: build.placement })) {
       setBuild(null); notify('建物を置いたよ！');
     }
+  }
+
+  function buyFurniture(id: FurnitureId) {
+    const def = furnitureCatalog[id];
+    setConfirm({ housing: true, text: `${def.name}を ${def.price}コインで買う？`, run: async () => {
+      await dispatch({ type: 'buy-furniture', furnitureId: id, instanceId: uid() }, () => {
+        setConfirm(null);
+        playSound('shop');
+        notify(def.name + 'を買ったよ！');
+      });
+    } });
+  }
+  function editFurniture(item: FurnitureItem) {
+    if (!indoor || !activeHouseId || unavailable || !save || (item.placement && item.placement.houseId !== activeHouseId)) return;
+    const placement = item.placement ?? defaultFurniturePlacement(save.furniture, item, activeHouseId, livePosition.current);
+    setPanel(null);
+    setFurnitureBuild({ id: item.instanceId, placement });
+  }
+  const rotateFurniture = () => setFurnitureBuild(b => b && ({
+    ...b, placement: { ...b.placement, rotation: (b.placement.rotation + 90) % 360 as Rotation },
+  }));
+  const shiftFurniture = (x: number, z: number) => setFurnitureBuild(b => b && ({
+    ...b, placement: { ...b.placement, x: b.placement.x + x, z: b.placement.z + z },
+  }));
+  const closeFurnitureBuild = () => { setFurnitureBuild(null); setPanel('furniture'); };
+  async function applyFurniturePlacement() {
+    if (!indoor || !furnitureBuild || !furnitureItem || unavailable) return;
+    const blocked = furniturePlayerError(furnitureItem.furnitureId, furnitureBuild.placement, livePosition.current);
+    if (blocked) { notify(blocked); return; }
+    if (furnitureError) return;
+    await dispatch({ type: 'place-furniture', instanceId: furnitureBuild.id, placement: furnitureBuild.placement }, () => {
+      setFurnitureBuild(null);
+      playSound('build');
+      notify(furnitureCatalog[furnitureItem.furnitureId].name + 'を置いたよ！');
+    });
+  }
+  function storeFurniture(instanceId: string) {
+    void dispatch({ type: 'place-furniture', instanceId, placement: null }, () => {
+      playSound('build');
+      notify('家具を持ち物に戻したよ。');
+    });
+  }
+  function undoFurniture() {
+    if (!activeHouseId || !undoItem || !canUndoFurniture) return;
+    const previous = furnitureUndo?.placement;
+    const blocked = previous?.houseId === activeHouseId && furniturePlayerError(undoItem.furnitureId, previous, livePosition.current);
+    if (blocked) { notify(blocked); return; }
+    void dispatch({ type: 'undo-furniture', houseId: activeHouseId }, () => {
+      playSound('build');
+      notify('直前の模様替えを取り消したよ。');
+    });
   }
 
   useEffect(() => {
     if ((screen !== 'world' && !course) || panel || confirm || working) return;
     const handle = (e: KeyboardEvent) => {
       if (e.repeat || e.target instanceof HTMLElement && e.target.closest('input,select,textarea,[contenteditable]')) return;
+      if (furnitureBuild && !unavailable) {
+        const move = furnitureDirections.get(e.code);
+        if (move) { e.preventDefault(); shiftFurniture(move.x, move.z); }
+        if (e.code === 'KeyR') rotateFurniture();
+        if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) void applyFurniturePlacement();
+        if (e.code === 'Escape') closeFurnitureBuild();
+        return;
+      }
       if (build) {
         if (e.code === 'KeyR') rotate();
         if (e.code === 'Enter' && !(e.target instanceof HTMLButtonElement)) void applyPlacement();
@@ -274,12 +476,12 @@ export default function App() {
       }
       if (e.code === 'Escape') { if (course) void suspend(); else setPanel('menu'); }
       if (e.code === 'KeyE' || e.code === 'KeyF') {
-        if (course) void gateAction(); else if (near) interact(near);
+        if (course) void gateAction(); else if (!unavailable) interactNearby();
       }
       if (course) return;
-      if (e.code === 'KeyB' || e.code === 'KeyI') setPanel('build');
+      if (e.code === 'KeyB' || e.code === 'KeyI') setPanel(indoor && !unavailable ? 'furniture' : 'build');
       if (e.code === 'KeyM') setPanel('map');
-      if (e.code === 'KeyL') step === 'learn' && worldId === 'home' ? startTutorial() : mission('mining');
+      if (e.code === 'KeyL') learn();
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
@@ -291,7 +493,10 @@ export default function App() {
       else void suspend();
     } else { if (panel === 'results' || panel === 'exit') setObby(false); setPanel(null); }
   }
-  function title() { setConfirm(null); setObby(false); setBuild(null); setPanel(null); setScreen('title'); }
+  function title() {
+    afterSaveRetry.current = null;
+    resetHousing(); setLitLamps({}); setConfirm(null); setObby(false); setBuild(null); setPanel(null); setScreen('title');
+  }
   async function exit() { if (await flushTime()) title(); }
 
   async function importFile(file: File) {
@@ -311,6 +516,9 @@ export default function App() {
     <b>保存できませんでした</b><p>{error}</p><div className="button-row">
       <button disabled={busy} onClick={async () => {
         if (!await store.retry()) return;
+        const finish = afterSaveRetry.current;
+        afterSaveRetry.current = null;
+        finish?.();
         const current = store.snapshot().save?.learning.suspendedSession;
         if (panel === 'question' && current?.mode === 'obby' && !current.gateReady) setPanel(null);
       }}>保存を再試行</button>
@@ -323,6 +531,8 @@ export default function App() {
 
   let modal: { label: string; body: ReactNode; wide?: boolean } | undefined;
   const makeModal = (label: string, body: ReactNode, wide = false) => ({ label, body, wide });
+  const furnitureShop = save && <FurnitureShopPanel save={save} busy={working} buy={buyFurniture}
+    decorate={indoor && !unavailable ? () => setPanel('furniture') : undefined} />;
   switch (panel) {
     case 'setup':
       modal = makeModal('冒険の準備', <div className="form-stack">
@@ -368,17 +578,32 @@ export default function App() {
         <button onClick={() => setPanel('exit')}>タイトルへ</button>
       </div></>); break;
     case 'build':
-      if (save) modal = makeModal('建築・持ち物', <Inventory save={save} busy={working} isHome={worldId === 'home' && !unavailable}
-        choose={edit} craft={() => setPanel('craft')} store={instanceId => void dispatch({ type: 'place', instanceId, placement: null })}
-        undo={() => void dispatch({ type: 'undo' })} />); break;
+      if (save) modal = makeModal('建築・持ち物', <Inventory save={save} busy={working} isHome={worldId === 'home' && !indoor && !unavailable}
+        choose={edit} craft={() => setPanel('craft')} store={instanceId => confirmHouseStorage(instanceId, { type: 'place', instanceId, placement: null })}
+        undo={undoBuilding} />); break;
+    case 'furniture':
+      if (save && activeHouseId && indoor) modal = makeModal('模様替え', <FurnitureInventory items={save.furniture}
+        houseId={activeHouseId} busy={working || unavailable} canUndo={canUndoFurniture}
+        edit={editFurniture} store={storeFurniture} undo={undoFurniture} shop={() => setPanel('furniture-shop')} />);
+      break;
+    case 'furniture-shop': if (save) modal = makeModal('家具ショップ', furnitureShop); break;
     case 'craft': case 'shop':
-      if (save) modal = makeModal(panel === 'shop' ? 'ショップ' : 'クラフト', worldId !== 'home' && panel === 'craft'
-        ? <><p>クラフトはマイアイランドでできるよ。</p><button onClick={() => void travel('home')}>マイアイランドへ</button></>
-        : <CraftPanel save={save} busy={working} shop={panel === 'shop'} craft={id => void craft(id)}
-          buy={id => setConfirm({ text: catalog[id].name + 'を ' + catalog[id].shopPrice + 'コインで買う？',
-            run: async () => { if (await dispatch({ type: 'buy-building', buildingId: id, instanceId: uid() })) setConfirm(null); } })}
-          buyMaterial={resource => setConfirm({ text: resources[resource] + 'を5コインで1個買う？',
-            run: async () => { if (await dispatch({ type: 'buy-material', resource, eventId: uid() })) setConfirm(null); } })} />);
+      if (save) {
+        const shop = panel === 'shop';
+        modal = makeModal(shop ? 'ショップ' : 'クラフト', !shop && worldId !== 'home'
+          ? <><p>クラフトはマイアイランドでできるよ。</p><button onClick={() => void travel('home')}>マイアイランドへ</button></>
+          : <div className="form-stack">
+            {shop && <div className="tab-row" role="group" aria-label="ショップの品物">
+              <button aria-pressed={shopTab === 'buildings'} onClick={() => setShopTab('buildings')}>建物・素材</button>
+              <button aria-pressed={shopTab === 'furniture'} onClick={() => setShopTab('furniture')}>家具</button>
+            </div>}
+            {shop && shopTab === 'furniture' ? furnitureShop : <CraftPanel save={save} busy={working} shop={shop} craft={id => void craft(id)}
+              buy={id => setConfirm({ text: catalog[id].name + 'を ' + catalog[id].shopPrice + 'コインで買う？',
+                run: async () => { if (await dispatch({ type: 'buy-building', buildingId: id, instanceId: uid() })) setConfirm(null); } })}
+              buyMaterial={resource => setConfirm({ text: resources[resource] + 'を5コインで1個買う？',
+                run: async () => { if (await dispatch({ type: 'buy-material', resource, eventId: uid() })) setConfirm(null); } })} />}
+          </div>);
+      }
       break;
     case 'map':
       if (save) modal = makeModal('ワールドマップ', <><ul className="map-list">{(Object.keys(maps) as WorldId[]).map(id =>
@@ -407,7 +632,8 @@ export default function App() {
       </div>); break;
     case 'menu':
       modal = makeModal('メニュー', <div className="menu-grid">
-        {([['mission','学習'],['build','建築・持ち物'],['map','マップ'],['profile','プロフィール'],['collection','図鑑・実績'],
+        {([['mission','学習'], indoor && !unavailable ? ['furniture','模様替え'] : ['build','建築・持ち物'],
+          ['furniture-shop','家具ショップ'],['map','マップ'],['profile','プロフィール'],['collection','図鑑・実績'],
           ['records','学習記録'],['settings','設定'],['data','セーブデータ'],['exit','セーブして終了']] as [Panel, string][]).map(([id, label]) =>
           <button key={id} onClick={() => id === 'mission' ? mission('mining') : setPanel(id)}>{label}</button>)}{resumeButtons}
       </div>); break;
@@ -426,7 +652,7 @@ export default function App() {
   const level = levelAt(save?.player.totalXP ?? 0);
   const showObjective = settings.guidance !== 'free' || worldId === 'home' && step !== 'done';
   const showWorld = screen === 'world' || !!course;
-  const learn = () => worldId === 'home' && step === 'learn' ? startTutorial() : mission('mining');
+  const learn = () => !indoor && worldId === 'home' && step === 'learn' ? startTutorial() : mission('mining');
 
   return <div className={'app' + (settings.reducedMotion ? ' reduce-motion' : '')} style={{ '--text-scale': settings.textScale } as CSSProperties}>
     {!showWorld && <Title hasSave={!!save || profiles.length > 0} blocked={working || !profilesReady} unavailable={unavailable}
@@ -434,26 +660,32 @@ export default function App() {
       profiles={() => { if (!profilesReady) return; setIntent('island'); setPanel(profiles.length ? 'profiles' : 'setup'); }} resume={resumeButtons} />}
     {showWorld && save && <main className="world-screen">
       {!unavailable && <Suspense fallback={<div className="world-loading" role="status">島を読み込み中…</div>}>
-        <WorldView key={worldKey} world={map} spawn={map.spawn} avatar={save.player.avatar}
+        <WorldView key={worldKey} world={map} spawn={spawn} avatar={save.player.avatar}
           settings={course ? { ...settings, actionDifficulty: session!.actionDifficulty, autoCamera: false } : settings}
-          paused={!!panel || !!confirm || !!pending} building={!!build} buildings={visibleBuildings} preview={preview}
-          onPoint={point => setBuild(b => b && ({ ...b, placement: { ...b.placement, ...point } }))}
-          onPosition={setPosition} onFall={() => { if (course) notify('チェックポイントに戻ったよ。'); }} onUnavailable={showUnavailable} />
+          paused={!!panel || !!confirm || !!pending || (!!furnitureBuild && busy)} building={editing} buildings={visibleBuildings} preview={preview}
+          onPoint={point => {
+            if (furnitureBuild) setFurnitureBuild(b => b && ({ ...b, placement: { ...b.placement, ...point } }));
+            else setBuild(b => b && ({ ...b, placement: { ...b.placement, ...point } }));
+          }}
+          livePosition={livePosition} onPosition={setPosition} onFall={() => { if (course) notify('チェックポイントに戻ったよ。'); }} onUnavailable={showUnavailable} />
       </Suspense>}
       {unavailable ? <section className="world-loading"><div><h1>3Dを表示できません</h1><p>採掘クエストはこの端末でも遊べます。</p>
         <div className="button-row"><button className="primary" onClick={() => { setObby(false); mission('mining'); }}>採掘クエストへ</button>
+          <button onClick={() => setPanel('menu')}>メニュー</button>
           <button onClick={() => setPanel('exit')}>タイトルへ戻る</button></div></div></section> :
-      <div className={'hud' + (settings.simpleHUD ? ' simple' : '')}>
+      <div className={'hud' + (settings.simpleHUD ? ' simple' : '') + (indoor ? ' house-hud' : '')}>
         <div className="hud-top">
-          <div className="world-label"><span className="brand-mark" aria-hidden="true">▰</span><div><small>{course ? 'OBBY CHALLENGE' : 'STUDY WORLD'}</small><strong>{map.name}</strong></div></div>
+          <div className="world-label"><span className="brand-mark" aria-hidden="true">▰</span><div><small>{course ? 'OBBY CHALLENGE' : indoor ? 'MY HOUSE' : 'STUDY WORLD'}</small><strong>{map.name}</strong></div></div>
           {!settings.simpleHUD && !course && <><ResourceBar value={save.economy} /><div className="level-pill">
             <b>Lv. {level}</b><small>{save.player.totalXP} XP</small>
             {level < maxLevel && <progress max={xpAt(level + 1) - xpAt(level)} value={save.player.totalXP - xpAt(level)} aria-label="次のレベルまで" />}</div></>}
-          {course ? <button onClick={() => void suspend()}>セーブして中断</button> : !settings.simpleHUD && <button onClick={() => setPanel('map')}>マップ</button>}
+          {course ? <button onClick={() => void suspend()}>セーブして中断</button> :
+            indoor ? <button disabled={working} onClick={exitHouse}>外に出る</button> :
+            !settings.simpleHUD && <button onClick={() => setPanel('map')}>マップ</button>}
         </div>
         {!build && course && session && <aside className="objective"><small>チェックポイント {session.checkpointId + 1} / {session.questions.length}</small>
           <b>足場を渡って算数ゲートへ</b><p>{session.actionDifficulty === 'assist' ? 'つながった道をまっすぐ進もう。' : '走る＋ジャンプで足場を渡ろう。'}</p></aside>}
-        {!build && !course && showObjective && <aside className="objective">
+        {!build && !indoor && !course && showObjective && <aside className="objective">
           <small>目標</small><b>{worldId === 'home' && step !== 'done' ? objectives[step][0] : target?.label ?? '島を探検しよう'}</b>
           {guide && settings.guidance !== 'free' && <>{worldId === 'home' && <p>{objectives[step][1]}</p>}
             {target && <p>{direction(position, target)}　{Math.ceil(Math.hypot(target.x - position.x, target.z - position.z))}m</p>}</>}
@@ -465,15 +697,25 @@ export default function App() {
             {(step === 'move' || step === 'chest') && settings.guidance !== 'free' && <button className="subtle" onClick={() => setGuide(!guide)}>{guide ? '説明を閉じる' : '説明を読む'}</button>}
           </div>}
         </aside>}
-        {!build && !panel && !course && near && <button className="context-button primary" disabled={working} onClick={() => interact(near)}><small>E ／ タップ</small>{near.label}</button>}
+        {!editing && !panel && !course && contextLabel && <button className="context-button primary" aria-keyshortcuts="E F"
+          disabled={working} onClick={interactNearby}><small aria-hidden="true">E ／ タップ</small>{contextLabel}</button>}
         {!build && !panel && course && gate && <button className="context-button primary" disabled={working} onClick={() => void gateAction()}><small>E ／ タップ</small>算数ゲートをひらく</button>}
-        {!build && !course && <nav className="game-nav" aria-label="島の操作">
+        {!editing && indoor && <nav className="game-nav house-nav" aria-label="家の操作">
+          <button disabled={working} onClick={exitHouse}>外に出る</button>
+          <button disabled={working} onClick={() => setPanel('furniture')}>模様替え</button>
+          {!settings.simpleHUD && <><button onClick={() => setPanel('furniture-shop')}>家具ショップ</button><button onClick={learn}>学習</button></>}
+          <button onClick={() => setPanel('menu')}>メニュー</button>
+        </nav>}
+        {!editing && !indoor && !course && <nav className="game-nav" aria-label="島の操作">
           <button disabled={working} onClick={() => void travel('home')}>ホーム</button><button onClick={learn}>学習</button>
           {!settings.simpleHUD && <><button onClick={() => setPanel('craft')}>クラフト</button><button onClick={() => setPanel('build')}>建築・持ち物</button></>}
           <button onClick={() => setPanel('menu')}>メニュー</button>
         </nav>}
         {build && building && <BuildingControls building={building} placement={build.placement} error={buildError} busy={working}
           rotate={rotate} move={shift} apply={() => void applyPlacement()} close={() => { setBuild(null); setPanel('build'); }} />}
+        {furnitureBuild && furnitureItem && <FurnitureControls item={furnitureItem} placement={furnitureBuild.placement}
+          error={furnitureError} busy={working} rotate={rotateFurniture} move={shiftFurniture}
+          apply={() => void applyFurniturePlacement()} close={closeFurnitureBuild} />}
       </div>}
     </main>}
     <div className="save-indicator" role="status">{pending ? '保存エラー' : busy ? '保存中…' : save ? '保存済み' : ''}</div>
@@ -484,15 +726,37 @@ export default function App() {
       {status && <p className="inline-status" role="status">{status}</p>}{modal.body}
     </Modal>}
     {confirm && <Modal title="確認" close={() => setConfirm(null)}>
-      <p>{confirm.text}</p>{error && <p role="alert">{error}</p>}
-      <div className="button-row"><button onClick={() => setConfirm(null)}>戻る</button>
-        <button className="primary" disabled={busy} onClick={() => void confirm.run()}>進む</button></div>
+      <p>{confirm.text}</p>
+      {confirm.housing && recovery ? recovery : <>
+        {error && <p role="alert">{error}</p>}
+        <div className="button-row"><button onClick={() => setConfirm(null)}>戻る</button>
+          <button className="primary" disabled={busy} onClick={() => void confirm.run()}>進む</button></div>
+      </>}
     </Modal>}
   </div>;
+}
+
+function distance(a: Point, b: Point) {
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+function visualFurniture(item: FurnitureItem, placement: FurniturePlacement, rugs: Rect[], litLamps: Record<string, boolean>): VisualBuilding {
+  const { layer, walkable, interaction } = furnitureCatalog[item.furnitureId];
+  const area = furnitureFootprint(item.furnitureId, placement);
+  return {
+    id: item.instanceId, type: item.furnitureId, kind: 'furniture', area, rotation: placement.rotation, walkable,
+    elevated: layer === 'solid' && rugs.some(rug => overlaps(area, rug)),
+    lit: interaction === 'lamp' ? litLamps[item.instanceId] !== false : undefined,
+  };
 }
 
 function direction(a: Point, b: Point) {
   const x = b.x - a.x, z = b.z - a.z;
   if (Math.hypot(x, z) < 1) return 'すぐ近く';
   return Math.abs(x) > Math.abs(z) ? (x > 0 ? '東' : '西') : (z > 0 ? '南' : '北');
+}
+
+function buildingPlayerError(building: Building, placement: Placement, player: Point) {
+  return building.buildingId !== 'stone_path' && overlapsAvatar(footprint(building.buildingId, placement), player)
+    ? '立っている場所を空けよう。' : null;
 }

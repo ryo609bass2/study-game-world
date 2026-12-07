@@ -5,12 +5,21 @@ import type { AvatarConfig } from '../app/avatar.ts';
 import type { Settings } from '../app/settings.ts';
 import type { MapDef } from '../worlds/maps.ts';
 import { buildingArea } from '../worlds/maps.ts';
-import { contains, groundAt, movement, stepAround } from '../worlds/geometry.ts';
+import { avatarRadius, groundAt, movement, recoverPosition, stepAround } from '../worlds/geometry.ts';
 import type { Point, Rect } from '../worlds/geometry.ts';
 import { ModelKit } from './models.ts';
+import { animateFeet } from './walking.ts';
 
 export interface VisualBuilding {
   id: string; type: string; area: Rect; rotation: number;
+  /** 屋外の建物（既定）か、室内の家具か。 */
+  kind?: 'building' | 'furniture';
+  /** 上を歩ける（ラグなど）。当たり判定に含めない。 */
+  walkable?: boolean;
+  /** ラグの上に置いた立体家具を少し持ち上げる。 */
+  elevated?: boolean;
+  /** フロアランプの点灯状態。 */
+  lit?: boolean;
 }
 interface Props {
   world: MapDef; spawn: Point; avatar: AvatarConfig; settings: Settings;
@@ -18,6 +27,7 @@ interface Props {
   preview?: VisualBuilding & { valid: boolean };
   onPoint: (point: Point) => void;
   onPosition: (point: Point) => void;
+  livePosition: { current: Point };
   onFall?: () => void;
   onUnavailable: () => void;
 }
@@ -61,34 +71,52 @@ export default function WorldView(props: Props) {
     canvas.setAttribute('aria-label', '3Dの島');
     container.append(canvas);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xa9d3dc);
-    scene.fog = new THREE.Fog(0xa9d3dc, 40, 112);
+    const sky = new THREE.Color(0xa9d3dc);
+    const fog = new THREE.Fog(0xa9d3dc, 40, 112);
+    scene.background = sky;
+    scene.fog = fog;
     const camera = new THREE.PerspectiveCamera(65, 1, .12, 180);
     const kit = new ModelKit();
     const terrain = new THREE.Group();
     const grid = new THREE.GridHelper(24, 24, 0x42795e, 0x709e6f);
     grid.position.y = .035;
     scene.add(grid);
+    const indoorGrid = new THREE.GridHelper(8, 8, 0x7b5d3b, 0xb89668);
+    indoorGrid.position.y = .036;
+    indoorGrid.visible = false;
+    scene.add(indoorGrid);
+    const doorZoneOverlay = new THREE.Group();
+    kit.box(doorZoneOverlay, 0xd89b52, 2, .02, 2, 0, .032, 3, .28);
+    doorZoneOverlay.visible = false;
+    scene.add(doorZoneOverlay);
     const objects = new THREE.Group();
     const buildings = new THREE.Group();
-    scene.add(terrain, objects, buildings);
+    const outdoorEnv = new THREE.Group();
+    scene.add(terrain, objects, buildings, outdoorEnv);
     const light = new THREE.DirectionalLight(0xffeed0, 2.05);
     light.position.set(-16, 30, 19);
-    scene.add(light, new THREE.HemisphereLight(0xe7f7ff, 0x9c8168, 1.75));
-    kit.box(scene, 0x79becb, 320, .22, 320, 0, -2.95, 0);
+    const hemisphere = new THREE.HemisphereLight(0xe7f7ff, 0x9c8168, 1.75);
+    scene.add(light, hemisphere);
+    kit.box(outdoorEnv, 0x79becb, 320, .22, 320, 0, -2.95, 0);
     for (let i = 0; i < 22; i++) {
       const angle = i * 2.399;
       const distance = 58 + (i % 5) * 11;
-      kit.box(scene, 0xe0eef0, 6 + i % 6, .75, 3 + i % 4, Math.sin(angle) * distance, 14 + i % 7, Math.cos(angle) * distance);
+      kit.box(outdoorEnv, 0xe0eef0, 6 + i % 6, .75, 3 + i % 4, Math.sin(angle) * distance, 14 + i % 7, Math.cos(angle) * distance);
     }
     const shadow = kit.box(scene, 0x3e5b55, .85, .027, .62, 0, .021, 0, .32);
     let world = current.current.world;
+    let indoor = world.id.startsWith('house-');
+    let indoorWalls: { north: THREE.Group; west: THREE.Group } | null = null;
     let avatarConfig = current.current.avatar;
     let avatar = kit.avatar(avatarConfig);
-    scene.add(avatar);
+    scene.add(avatar.group);
     let position = { ...current.current.spawn };
     let feet = 0, velocity = 0, falling = 0, orientation = 0;
-    let yaw = world.id.startsWith('obby-') ? 0 : .45, pitch = .46, distance = 6;
+    let walked = 0;
+    const initialYaw = () => indoor ? .32 : world.id.startsWith('obby-') ? 0 : .45;
+    const cameraLimits = () => indoor ? { pitch: [.28, 1.15], distance: [4.2, 9.2] } as const : { pitch: [.12, 1.1], distance: [3, 10] } as const;
+    let yaw = initialYaw(), pitch = indoor ? .62 : .46, distance = indoor ? 6.6 : 6;
+    let snapCamera = true;
     let elapsed = 0, reportAt = 0;
     let lastBuildings: VisualBuilding[] | undefined, lastPreview: Props['preview'];
     let previousBuildMode = false; let previousPause = false;
@@ -100,6 +128,9 @@ export default function WorldView(props: Props) {
     const hit = new THREE.Vector3();
     const target = new THREE.Vector3();
     const eye = new THREE.Vector3();
+    const viewRay = new THREE.Ray();
+    const viewHit = new THREE.Vector3();
+    const viewBox = new THREE.Box3();
     let stop = false;
     let frame = 0;
     let last = performance.now();
@@ -108,9 +139,17 @@ export default function WorldView(props: Props) {
     const renderWorld = () => {
       terrain.clear();
       objects.clear();
+      indoor = world.id.startsWith('house-');
+      indoorWalls = null;
       for (const p of world.platforms) kit.lot(terrain, p);
-      if (!world.id.startsWith('obby-')) kit.decorate(terrain, world);
+      if (indoor) indoorWalls = kit.room(terrain);
+      else if (!world.id.startsWith('obby-')) kit.decorate(terrain, world);
       for (const marker of world.markers) objects.add(kit.marker(marker));
+      outdoorEnv.visible = !indoor;
+      sky.set(indoor ? 0x2b2522 : 0xa9d3dc);
+      scene.fog = indoor ? null : fog;
+      hemisphere.groundColor.set(indoor ? 0xb08a62 : 0x9c8168);
+      hemisphere.intensity = indoor ? 1.95 : 1.75;
     };
     renderWorld();
 
@@ -147,7 +186,16 @@ export default function WorldView(props: Props) {
       if (current.current.building && event.button === 0 && pointer.size === 1) {
         const rect = canvas.getBoundingClientRect();
         ray.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2), camera);
-        if (ray.ray.intersectPlane(plane, hit)) current.current.onPoint({ x: Math.floor(hit.x), z: Math.floor(hit.z) });
+        if (ray.ray.intersectPlane(plane, hit)) {
+          let x = Math.floor(hit.x), z = Math.floor(hit.z);
+          if (indoor) {
+            // 部屋の外を選んだときは、家具が収まる範囲へ寄せて迷子を防ぐ。
+            const area = current.current.preview?.area;
+            x = THREE.MathUtils.clamp(x, -4, 4 - (area?.width ?? 1));
+            z = THREE.MathUtils.clamp(z, -4, 4 - (area?.depth ?? 1));
+          }
+          current.current.onPoint({ x, z });
+        }
       }
     }
     function onMove(event: PointerEvent) {
@@ -157,11 +205,11 @@ export default function WorldView(props: Props) {
       const another = [...pointer.entries()].find(([id]) => id !== event.pointerId)?.[1];
       if (another && event.pointerType === 'touch') {
         const diff = Math.hypot(prior.x - another.x, prior.y - another.y) - Math.hypot(event.clientX - another.x, event.clientY - another.y);
-        distance = THREE.MathUtils.clamp(distance + diff * .024, 3, 10);
+        distance = THREE.MathUtils.clamp(distance + diff * .024, cameraLimits().distance[0], cameraLimits().distance[1]);
       } else if (prior.drag && !current.current.building) {
         const sensitivity = { low: .003, medium: .005, high: .008 }[current.current.settings.cameraSensitivity];
         yaw -= dx * sensitivity;
-        pitch = THREE.MathUtils.clamp(pitch + dy * sensitivity, .12, 1.1);
+        pitch = THREE.MathUtils.clamp(pitch + dy * sensitivity, cameraLimits().pitch[0], cameraLimits().pitch[1]);
       }
       prior.x = event.clientX;
       prior.y = event.clientY;
@@ -170,7 +218,7 @@ export default function WorldView(props: Props) {
     function onWheel(event: WheelEvent) {
       if (current.current.paused) return;
       event.preventDefault();
-      distance = THREE.MathUtils.clamp(distance + Math.sign(event.deltaY) * .55, 3, 10);
+      distance = THREE.MathUtils.clamp(distance + Math.sign(event.deltaY) * .55, cameraLimits().distance[0], cameraLimits().distance[1]);
     }
     function onContext(event: Event) { event.preventDefault(); }
     function lostContext(event: Event) {
@@ -209,44 +257,61 @@ export default function WorldView(props: Props) {
         renderWorld();
         if (reset) {
           position = { ...next.spawn };
-          yaw = world.id.startsWith('obby-') ? 0 : .45;
+          yaw = initialYaw();
+          pitch = indoor ? .62 : .46;
+          distance = indoor ? 6.6 : 6;
+          orientation = 0;
           feet = velocity = falling = 0;
           reportAt = 0;
+          walked = 0;
+          snapCamera = true;
           clear();
         }
       }
       if (next.avatar !== avatarConfig) {
         avatarConfig = next.avatar;
-        avatar.removeFromParent();
+        avatar.group.removeFromParent();
         avatar = kit.avatar(avatarConfig);
-        scene.add(avatar);
+        scene.add(avatar.group);
       }
       if (next.buildings !== lastBuildings || next.preview !== lastPreview) {
         lastBuildings = next.buildings;
         lastPreview = next.preview;
         buildings.clear();
-        for (const b of next.buildings) buildings.add(kit.prefab(b.type, b.area, b.rotation));
-        if (next.preview) {
-          const p = next.preview;
-          buildings.add(kit.prefab(p.type, p.area, p.rotation, p.valid));
-        }
+        const visual = (b: VisualBuilding, valid?: boolean) => b.kind === 'furniture'
+          ? kit.furniturePrefab(b.type, b.area, b.rotation, valid, { elevated: b.elevated, lit: b.lit })
+          : kit.prefab(b.type, b.area, b.rotation, valid);
+        for (const b of next.buildings) buildings.add(visual(b));
+        if (next.preview) buildings.add(visual(next.preview, next.preview.valid));
       }
       if (next.building !== previousBuildMode) {
         previousBuildMode = next.building;
         clear();
       }
       if (next.paused !== previousPause) { previousPause = next.paused; clear(); }
-      if (!next.paused && !next.building) {
+      const solids = next.buildings.filter(b => b.type !== 'stone_path' && !b.walkable);
+      const fixed = [...world.obstacles, ...solids.map(b => b.area)];
+      const recovered = recoverPosition(position, next.spawn, fixed, world.platforms);
+      if (recovered !== position) {
+        position = recovered;
+        reportAt = 0;
+        next.onPosition(position);
+      }
+      let distanceMoved = 0;
+      let sprinting = false;
+      let grounded = velocity === 0;
+      if (!next.paused && !next.building && !document.hidden) {
         const down = (...codes: string[]) => Number(codes.some(code => keys.has(code)));
         const x = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.current.x;
         const z = down('KeyS', 'ArrowDown') - down('KeyW', 'ArrowUp') + stick.current.z;
-        const dash = down('ShiftLeft', 'ShiftRight') || touchRun.current;
-        const speed = (dash ? 6.5 : 4) * (next.settings.slowMove ? .64 : 1);
-        const obstacles = [...world.obstacles, ...next.buildings.filter(b => b.type !== 'stone_path').map(b => b.area).filter(b => !contains(b, position, .3))];
-        const delta = movement(x, z, yaw, speed, dt);
+        sprinting = down('ShiftLeft', 'ShiftRight') > 0 || touchRun.current;
+        const speed = (sprinting ? 6.5 : 4) * (next.settings.slowMove ? .64 : 1);
         if (x || z) {
-          position = stepAround(position, delta, obstacles);
-          orientation = Math.atan2(-delta.x, -delta.z);
+          const prior = position;
+          position = stepAround(position, movement(x, z, yaw, speed, dt), fixed, avatarRadius);
+          const dx = position.x - prior.x, dz = position.z - prior.z;
+          distanceMoved = Math.hypot(dx, dz);
+          if (distanceMoved > 1e-5) orientation = Math.atan2(-dx, -dz);
           if (next.settings.autoCamera && pointer.size === 0 && z < -.4 && Math.abs(x) > .45)
             yaw += Math.sign(-x) * dt * .35;
         }
@@ -258,13 +323,16 @@ export default function WorldView(props: Props) {
         velocity -= 16 * dt;
         feet += velocity * dt;
         if (feet <= ground) { feet = ground; velocity = 0; falling = 0; }
+        grounded = feet === ground;
         if (ground === -Infinity && feet < -.45) falling += dt;
         if (falling > (next.settings.fallProtection ? .55 : .84) || feet < -9) {
           position = { ...next.spawn };
           feet = groundAt(position, world.platforms, 0);
           if (!Number.isFinite(feet)) feet = 0;
           velocity = falling = 0;
-          keys.clear();
+          clear();
+          distanceMoved = 0;
+          grounded = true;
           next.onFall?.();
         }
         elapsed += dt;
@@ -273,33 +341,53 @@ export default function WorldView(props: Props) {
           next.onPosition({ ...position });
         }
       }
-      avatar.position.set(position.x, feet, position.z);
-      avatar.rotation.y = orientation;
+      next.livePosition.current = position;
+      avatar.group.position.set(position.x, feet, position.z);
+      avatar.group.rotation.y = orientation;
+      walked = grounded && distanceMoved > 1e-5 ? walked + distanceMoved : 0;
+      animateFeet(avatar, walked, sprinting, grounded || next.paused || next.building, next.settings.reducedMotion);
       shadow.position.set(position.x, .025, position.z);
       shadow.visible = feet >= -.2;
-      grid.visible = next.building;
-      if (next.building) {
-        
+      grid.visible = next.building && !indoor;
+      indoorGrid.visible = next.building && indoor;
+      doorZoneOverlay.visible = next.building && indoor;
+      if (next.building && indoor) {
+        target.set(0, .25, 0);
+        eye.set(5.6, 9.4, 8.4);
+      } else if (next.building) {
+
         const center = buildingArea;
         target.set(center.x + center.width / 2, 0, center.z + center.depth / 2);
 
         eye.copy(target).add(new THREE.Vector3(14, 23, 21));
       } else {
-        target.set(position.x, Math.max(feet, -1) + 1.12, position.z);
+        target.set(position.x, indoor ? feet + 1.05 : Math.max(feet, -1) + 1.12, position.z);
         eye.set(target.x + Math.sin(yaw) * Math.cos(pitch) * distance, target.y + Math.sin(pitch) * distance, target.z + Math.cos(yaw) * Math.cos(pitch) * distance);
-        const fromTarget = eye.clone().sub(target);
-        for (let factor = 1; factor > .25; factor -= .08) {
-          const testPoint = target.clone().addScaledVector(fromTarget, factor);
-          if (!next.buildings.some(b => b.type !== 'stone_path' && testPoint.y < 3.75 &&
-            testPoint.x >= b.area.x && testPoint.x <= b.area.x + b.area.width &&
-            testPoint.z >= b.area.z && testPoint.z <= b.area.z + b.area.depth)) {
-            eye.copy(testPoint);
-            break;
-          }
-        }
       }
-      if (next.settings.reducedMotion || next.building || camera.position.lengthSq() === 0) camera.position.copy(eye);
+      if (snapCamera || next.settings.reducedMotion || next.building || camera.position.lengthSq() === 0) camera.position.copy(eye);
       else camera.position.lerp(eye, Math.min(1, dt * 13));
+      snapCamera = false;
+      if (!next.building && !indoor) {
+        // Check the whole camera path after smoothing so it cannot pass behind a wall.
+        viewRay.origin.copy(target);
+        viewRay.direction.copy(camera.position).sub(target);
+        let distanceToCamera = viewRay.direction.length();
+        viewRay.direction.normalize();
+        const limit = (area: Rect, height: number) => {
+          viewBox.min.set(area.x - .12, -.12, area.z - .12);
+          viewBox.max.set(area.x + area.width + .12, height + .12, area.z + area.depth + .12);
+          if (viewRay.intersectBox(viewBox, viewHit)) {
+            distanceToCamera = Math.min(distanceToCamera, Math.max(.2, viewHit.distanceTo(target) - .15));
+          }
+        };
+        for (const building of solids) limit(building.area, 3.75);
+        viewRay.at(distanceToCamera, camera.position);
+      }
+      if (indoorWalls) {
+        // カメラを北側・西側へ回したときは、手前の壁を隠して部屋を見やすくする。
+        indoorWalls.north.visible = camera.position.z > -3.5;
+        indoorWalls.west.visible = camera.position.x > -3.5;
+      }
       camera.lookAt(target);
       if (quality !== 'low' || now - lastPaint >= 31) {
         renderer.render(scene, camera);
@@ -324,6 +412,7 @@ export default function WorldView(props: Props) {
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('webglcontextlost', lostContext);
       grid.geometry.dispose(); grid.material.dispose();
+      indoorGrid.geometry.dispose(); indoorGrid.material.dispose();
       kit.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

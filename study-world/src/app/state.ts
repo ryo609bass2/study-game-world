@@ -6,6 +6,7 @@ import { zeroBalance } from '../building/catalog.ts';
 import type { Balance, Building, BuildingId, Placement } from '../building/catalog.ts';
 import type { Attempt, Session, SessionOptions } from '../learning/session.ts';
 import type { WorldId } from '../worlds/maps.ts';
+import type { FurnitureItem, FurnitureUndo } from '../furniture/catalog.ts';
 import type { achievements, treasures } from '../progression/levels.ts';
 
 export type TutorialStep = 'move' | 'chest' | 'learn' | 'craft' | 'place' | 'hub' | 'done';
@@ -35,6 +36,8 @@ export interface Save {
   settings: Settings;
   appliedEventIds: string[];
   undo: { instanceId: string; placement: Placement | null } | null;
+  furniture: FurnitureItem[];
+  furnitureUndo: FurnitureUndo | null;
 }
 
 export function createSave(profileId: string, settings: Settings = defaults, avatar: AvatarConfig = defaultAvatar): Save {
@@ -46,5 +49,6 @@ export function createSave(profileId: string, settings: Settings = defaults, ava
       completedQuestIds: [], achievements: [], collectionIds: [], firstPlacedBuildingIds: [] },
     learning: { attempts: [], suspendedSession: null, tutorialSession: null, lastMission: null },
     settings: { ...settings }, appliedEventIds: [], undo: null,
+    furniture: [], furnitureUndo: null,
   };
 }

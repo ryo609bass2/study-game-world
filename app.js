@@ -374,6 +374,31 @@
         </svg>
       `;
     }
+    if (game.art === 'study-bus') {
+      return `
+        <svg class="thumb-decor-island" viewBox="0 0 180 130" aria-hidden="true">
+          <rect x="8" y="96" width="164" height="22" rx="4" fill="#1e2d3b" opacity="0.82" />
+          <line x1="16" y1="107" x2="164" y2="107" stroke="#f3cf82" stroke-width="2.5" stroke-dasharray="10 8" />
+          <g transform="translate(24 34)">
+            <rect x="4" y="4" width="124" height="58" rx="9" fill="#f8fafc" stroke="#183642" stroke-width="2" />
+            <rect x="4" y="40" width="124" height="22" rx="4" fill="#1d4ed8" />
+            <rect x="4" y="36" width="124" height="5" fill="#f59e0b" />
+            <rect x="12" y="12" width="24" height="18" rx="3" fill="#0f2940" />
+            <rect x="40" y="12" width="26" height="18" rx="3" fill="#0f2940" />
+            <rect x="70" y="12" width="26" height="18" rx="3" fill="#0f2940" />
+            <rect x="100" y="12" width="22" height="22" rx="3" fill="#0f2940" />
+            <rect x="104" y="7" width="16" height="4" rx="1.5" fill="#fbbf24" />
+            <circle cx="122" cy="52" r="3.5" fill="#fef08a" />
+            <circle cx="32" cy="64" r="11" fill="#0f172a" />
+            <circle cx="32" cy="64" r="5" fill="#cbd5e1" />
+            <circle cx="102" cy="64" r="11" fill="#0f172a" />
+            <circle cx="102" cy="64" r="5" fill="#cbd5e1" />
+          </g>
+          <rect x="156" y="48" width="4" height="48" fill="#cbd5e1" />
+          <circle cx="158" cy="44" r="9" fill="#0284c7" stroke="#fff9e9" stroke-width="2" />
+        </svg>
+      `;
+    }
     return '';
   }
 

@@ -13,6 +13,7 @@
 | **STUDY WORLD** | 算数（小学5年生） | [あそぶ](https://ryo609bass2.github.io/study-world/) | 島を歩き、算数（M01〜M05）で資源を集めてマイアイランドをつくる学習型3Dサンドボックス |
 | **STUDY TRIGGER** | 算数（小学6年生） | [あそぶ](https://ryo609bass2.github.io/study-trigger/) | 分数のかけ算（60問）を学習フェーズと30秒SF射撃で練習するブラウザゲーム |
 | **スタディレーサーズ** | 算数（小学6年生） | [あそぶ](https://ryo609bass2.github.io/study-racers/) | 分数の乗除・比・比例（45問）でブーストして競う見下ろし2Dレーシングゲーム |
+| **STUDY BUS** | 社会（小学6年生） | [あそぶ](https://ryo609bass2.github.io/study-bus/) | 小学6年社会（全4単元・100問）でコインを集め、小型〜大型・2階建てバスを多段シフトで運転する3Dシミュレーター |
 
 ## 新しい学習ゲームを追加する方法
 

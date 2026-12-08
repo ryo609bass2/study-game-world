@@ -965,6 +965,10 @@ code {
   background: radial-gradient(circle at 80% 25%, #2d6f62, #183543 75%);
 }
 
+.card-thumb.art-study-bus {
+  background: radial-gradient(circle at 78% 22%, #2b6cb0, #10253a 76%);
+}
+
 .card-thumb.art-default {
   background: linear-gradient(135deg, #275e63, #1c3b4c);
 }

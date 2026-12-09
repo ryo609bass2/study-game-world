@@ -1027,6 +1027,40 @@ export function createBusRig(spec: BusSpec): BusRig {
   fareBox.position.set(eyeX + 0.62, floorY + 0.44, eyeZ + 0.24);
   bodyGroup.add(fareBox);
 
+  // Authentic Floor-Mounted 3D Bus Shift Lever (to driver's left, visible in cockpit view)
+  const shiftBase = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.06, 0.085, 0.09, 12), bag),
+    trimDarkMat,
+  );
+  shiftBase.position.set(eyeX + 0.34, eyeY - 0.64, eyeZ + 0.34);
+  bodyGroup.add(shiftBase);
+
+  const shiftLeverPivot = new THREE.Group();
+  shiftLeverPivot.position.set(eyeX + 0.34, eyeY - 0.61, eyeZ + 0.34);
+  bodyGroup.add(shiftLeverPivot);
+
+  const shiftRod = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.012, 0.016, 0.26, 8), bag),
+    chromeMat,
+  );
+  shiftRod.position.y = 0.13;
+  shiftLeverPivot.add(shiftRod);
+
+  const shiftKnob = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.036, 14, 12), bag),
+    trimDarkMat,
+  );
+  shiftKnob.scale.set(1, 1.18, 1);
+  shiftKnob.position.y = 0.27;
+  shiftLeverPivot.add(shiftKnob);
+
+  const shiftKnobCap = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.008, 12), bag),
+    accentMat,
+  );
+  shiftKnobCap.position.y = 0.31;
+  shiftLeverPivot.add(shiftKnobCap);
+
   // Driver seat backrest (behind driver eye so it never blocks cockpit camera!)
   const driverSeat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.52, 0.85, 0.18), bag), trimDarkMat);
   driverSeat.position.set(eyeX, eyeY - 0.52, eyeZ - 0.42);
@@ -1182,6 +1216,8 @@ export function createBusRig(spec: BusSpec): BusRig {
   let doorOpenAnim = 0;
   let rollAnim = 0;
   let pitchAnim = 0;
+  let shiftPitchAnim = 0;
+  let shiftRollAnim = 0;
 
   const update = (state: BusPhysicsState, elapsed: number, dt: number) => {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.1);
@@ -1198,8 +1234,53 @@ export function createBusRig(spec: BusSpec): BusRig {
       spin.rotation.x = state.wheelSpinRad;
     }
 
-    // 3. Cockpit steering wheel rotation (left turn steerNormalized < 0 -> negative Z rotation)
+    // 3. Cockpit steering wheel & shift lever animation
     steeringWheelPivot.rotation.z = state.steerNormalized * (Math.PI * 1.35);
+    let targetShiftX = 0;
+    let targetShiftZ = 0;
+    switch (state.gear) {
+      case 'P':
+        targetShiftX = 0.34;
+        targetShiftZ = -0.14;
+        break;
+      case 'R':
+        targetShiftX = -0.28;
+        targetShiftZ = 0.22;
+        break;
+      case 'N':
+        targetShiftX = 0;
+        targetShiftZ = 0;
+        break;
+      case 'D':
+        targetShiftX = -0.22;
+        targetShiftZ = 0;
+        break;
+      case '1':
+        targetShiftX = 0.28;
+        targetShiftZ = -0.22;
+        break;
+      case '2':
+        targetShiftX = -0.28;
+        targetShiftZ = -0.22;
+        break;
+      case '3':
+        targetShiftX = 0.28;
+        targetShiftZ = 0;
+        break;
+      case '4':
+        targetShiftX = -0.28;
+        targetShiftZ = 0;
+        break;
+      case '5':
+        targetShiftX = 0.28;
+        targetShiftZ = 0.22;
+        break;
+    }
+    const shiftLerp = 1 - Math.exp(-14 * safeDt);
+    shiftPitchAnim += (targetShiftX - shiftPitchAnim) * shiftLerp;
+    shiftRollAnim += (targetShiftZ - shiftRollAnim) * shiftLerp;
+    shiftLeverPivot.rotation.x = shiftPitchAnim;
+    shiftLeverPivot.rotation.z = shiftRollAnim;
 
     // 4. Smooth left-side passenger door animation
     const targetDoor = state.doorsOpen ? 1 : 0;

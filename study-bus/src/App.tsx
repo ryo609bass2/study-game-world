@@ -164,15 +164,44 @@ export function App() {
     return () => window.clearInterval(id);
   }, [screen, hudPhysics.turnSignal]);
 
+  // Classic Japanese bus reverse warning beep when in Reverse gear
+  useEffect(() => {
+    if (screen !== 'drive' || hudPhysics.gear !== 'R' || hudPhysics.fuel <= 0) return;
+    audioRef.current?.playReverseBeep();
+    const id = window.setInterval(() => {
+      audioRef.current?.playReverseBeep();
+    }, 780);
+    return () => window.clearInterval(id);
+  }, [screen, hudPhysics.gear, hudPhysics.fuel > 0]);
+
   const commitPhysics = useCallback((next: BusPhysicsState) => {
     physicsRef.current = next;
     setHudPhysics(next);
   }, []);
 
   // --- Driving actions ---
-  const handleInputChange = useCallback((partial: Partial<DriveInput>) => {
-    touchInputRef.current = { ...touchInputRef.current, ...partial };
-  }, []);
+  const handleInputChange = useCallback(
+    (partial: Partial<DriveInput>) => {
+      if ((partial.throttle ?? 0) > 0 || (partial.brake ?? 0) > 0 || Math.abs(partial.steer ?? 0) > 0.05) {
+        ensureAudio();
+      }
+      touchInputRef.current = { ...touchInputRef.current, ...partial };
+    },
+    [ensureAudio],
+  );
+
+  const handleToggleSound = useCallback(() => {
+    const nextEnabled = !saveRef.current.settings.soundEnabled;
+    if (nextEnabled) {
+      ensureAudio();
+    }
+    setSave((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, soundEnabled: nextEnabled },
+      updatedAt: new Date().toISOString(),
+    }));
+    showToast(nextEnabled ? '走行音・効果音をONにしました。' : 'サウンドを消音にしました。', 2200);
+  }, [ensureAudio, showToast]);
 
   const handleShiftGear = useCallback(
     (gear: GearPosition) => {
@@ -614,6 +643,7 @@ export function App() {
       }
 
       pressedKeysRef.current.add(e.code);
+      ensureAudio();
       recomputeKeyInput();
     };
 
@@ -653,6 +683,7 @@ export function App() {
     let rafId = 0;
     let lastTime = performance.now();
     let lastHudSync = 0;
+    let wasMovingFast = false;
 
     const tick = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
@@ -663,6 +694,19 @@ export function App() {
         const prev = physicsRef.current;
         const next = stepBusPhysics(prev, combined, activeBusRef.current, CITY_MAP_LAYOUT, dt);
         physicsRef.current = next;
+
+        // Air brake release hiss when braking to a full stop from cruising speed
+        if (next.speedKmh > 6) {
+          wasMovingFast = true;
+        } else if (wasMovingFast && next.speedKmh < 0.8 && next.brakeLightOn) {
+          wasMovingFast = false;
+          audioRef.current?.playAirBrake();
+        }
+
+        // Subtle shift sound on AT automatic gear changes while accelerating
+        if (prev.gear === 'D' && next.gear === 'D' && next.activeGear !== prev.activeGear && next.speedKmh > 5) {
+          audioRef.current?.playShift();
+        }
 
         audioRef.current?.updateEngine(
           next.fuel > 0 ? next.rpm : 0,
@@ -741,6 +785,7 @@ export function App() {
           controlStyle={save.settings.controlStyle}
           cameraMode={cameraMode}
           coins={save.coins}
+          soundEnabled={save.settings.soundEnabled}
           statusMessage={statusMessage}
           onInputChange={handleInputChange}
           onShiftGear={handleShiftGear}
@@ -750,6 +795,7 @@ export function App() {
           onToggleDoors={handleToggleDoors}
           onSetTurnSignal={handleSetTurnSignal}
           onToggleHeadlights={handleToggleHeadlights}
+          onToggleSound={handleToggleSound}
           onHorn={handleHorn}
           onCycleCamera={handleCycleCamera}
           onOpenBusStopQuiz={handleOpenBusStopQuiz}

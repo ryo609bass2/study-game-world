@@ -11,7 +11,9 @@ import {
   stepBusPhysics,
   toggleDoors,
 } from '../src/engine/physics.ts'
+import { CITY_MAP_LAYOUT } from '../src/engine/cityScene.ts'
 import { BUS_CATALOG, getBusById, getNextLockedBus } from '../src/game/buses.ts'
+import { BusAudioEngine } from '../src/game/sound.ts'
 import type { BusPhysicsState, BusSpec, CityMapLayout, DriveInput } from '../src/types/game.ts'
 
 const spawn = { x: 0, z: 0, heading: 0 }
@@ -281,4 +283,37 @@ test('resetting to spawn clears motion and preserves run progress and transmissi
   assert.equal(reset.fuel, served.fuel)
   assert.equal(reset.distanceMeters, served.distanceMeters)
   assert.equal(reset.lastServedStopId, 'study-stop')
+})
+
+test('20m widened city map has full clearance for the largest double-decker at spawn and all 6 stops', () => {
+  const spawnState = createInitialPhysicsState(CITY_MAP_LAYOUT.spawn, 'AT')
+  const checkedSpawn = stepBusPhysics(spawnState, idle, doubleDecker, CITY_MAP_LAYOUT, 1 / 60)
+  assert.equal(checkedSpawn.colliding, false)
+
+  assert.equal(CITY_MAP_LAYOUT.stops.length, 6)
+  for (const stop of CITY_MAP_LAYOUT.stops) {
+    const parked = stepBusPhysics(
+      createInitialPhysicsState({ x: stop.x, z: stop.z, heading: stop.heading }, 'AT'),
+      idle,
+      doubleDecker,
+      CITY_MAP_LAYOUT,
+      1 / 60,
+    )
+    assert.equal(parked.colliding, false, `stop ${stop.id} should not overlap any collider`)
+    assert.equal(parked.nearStopId, stop.id)
+    assert.equal(parked.parkingQuality, 'perfect', `stop ${stop.id} should allow perfect parking`)
+  }
+})
+
+test('audio engine driving, air brake, and reverse beep methods safely run without Web Audio', () => {
+  const audio = new BusAudioEngine()
+  audio.init()
+  audio.setEnabled(true, 0.7)
+  audio.updateEngine(1850, 48, 0.8, 3, false)
+  audio.playShift()
+  audio.playAirBrake()
+  audio.playReverseBeep()
+  audio.playDoor(true)
+  audio.playHorn(true)
+  audio.dispose()
 })

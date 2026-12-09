@@ -19,6 +19,7 @@ export interface DriveControlsProps {
   controlStyle: ControlStyle;
   cameraMode: CameraMode;
   coins: number;
+  soundEnabled: boolean;
   statusMessage: string | null;
   onInputChange: (partial: Partial<DriveInput>) => void;
   onShiftGear: (gear: GearPosition) => void;
@@ -28,6 +29,7 @@ export interface DriveControlsProps {
   onToggleDoors: () => void;
   onSetTurnSignal: (signal: TurnSignal) => void;
   onToggleHeadlights: () => void;
+  onToggleSound: () => void;
   onHorn: () => void;
   onCycleCamera: () => void;
   onOpenBusStopQuiz: () => void;
@@ -44,8 +46,22 @@ const CAMERA_LABELS: Record<CameraMode, string> = {
   orbit: '展示',
 };
 
-const AT_GATES: GearPosition[] = ['P', 'R', 'N', 'D'];
-const MT_GATES: GearPosition[] = ['P', 'R', 'N', '1', '2', '3', '4', '5'];
+const AT_SLOTS: ReadonlyArray<{ gear: GearPosition; yPct: number; label: string }> = [
+  { gear: 'P', yPct: 12, label: 'P' },
+  { gear: 'R', yPct: 37, label: 'R' },
+  { gear: 'N', yPct: 63, label: 'N' },
+  { gear: 'D', yPct: 88, label: 'D' },
+];
+
+const MT_H_SLOTS: ReadonlyArray<{ gear: GearPosition; xPct: number; yPct: number; label: string }> = [
+  { gear: '1', xPct: 18, yPct: 20, label: '1' },
+  { gear: '2', xPct: 18, yPct: 80, label: '2' },
+  { gear: '3', xPct: 50, yPct: 20, label: '3' },
+  { gear: 'N', xPct: 50, yPct: 50, label: 'N' },
+  { gear: '4', xPct: 50, yPct: 80, label: '4' },
+  { gear: '5', xPct: 82, yPct: 20, label: '5' },
+  { gear: 'R', xPct: 82, yPct: 80, label: 'R' },
+];
 
 const RPM_MIN = 650;
 const RPM_MAX = 3200;
@@ -107,6 +123,7 @@ export function DriveControls(props: DriveControlsProps) {
     controlStyle,
     cameraMode,
     coins,
+    soundEnabled,
     statusMessage,
     onInputChange,
     onShiftGear,
@@ -116,6 +133,7 @@ export function DriveControls(props: DriveControlsProps) {
     onToggleDoors,
     onSetTurnSignal,
     onToggleHeadlights,
+    onToggleSound,
     onHorn,
     onCycleCamera,
     onOpenBusStopQuiz,
@@ -125,6 +143,93 @@ export function DriveControls(props: DriveControlsProps) {
     onOpenSettings,
     onResetPosition,
   } = props;
+
+  // Interactive shift lever drag state
+  const shiftDragRef = useRef<{ pointerId: number; lastGear: GearPosition } | null>(null);
+  const [shiftDragging, setShiftDragging] = useState(false);
+
+  const pickAtGearFromEvent = (e: ReactPointerEvent<HTMLDivElement>): GearPosition => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const yPct = clamp(((e.clientY - rect.top) / Math.max(1, rect.height)) * 100, 0, 100);
+    let best = AT_SLOTS[0];
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const slot of AT_SLOTS) {
+      const dist = Math.abs(yPct - slot.yPct);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = slot;
+      }
+    }
+    return best.gear;
+  };
+
+  const pickMtGearFromEvent = (e: ReactPointerEvent<HTMLDivElement>): GearPosition => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const xPct = clamp(((e.clientX - rect.left) / Math.max(1, rect.width)) * 100, 0, 100);
+    const yPct = clamp(((e.clientY - rect.top) / Math.max(1, rect.height)) * 100, 0, 100);
+    let best = MT_H_SLOTS[3]; // N
+    let bestDistSq = Number.POSITIVE_INFINITY;
+    for (const slot of MT_H_SLOTS) {
+      const dx = xPct - slot.xPct;
+      const dy = yPct - slot.yPct;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = slot;
+      }
+    }
+    return best.gear;
+  };
+
+  const handleAtGatePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
+    const targetGear = pickAtGearFromEvent(e);
+    shiftDragRef.current = { pointerId: e.pointerId, lastGear: targetGear };
+    setShiftDragging(true);
+    if (targetGear !== physics.gear) {
+      onShiftGear(targetGear);
+    }
+  };
+
+  const handleAtGatePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = shiftDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.preventDefault();
+    const targetGear = pickAtGearFromEvent(e);
+    if (targetGear !== drag.lastGear) {
+      drag.lastGear = targetGear;
+      onShiftGear(targetGear);
+    }
+  };
+
+  const handleMtGatePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    safeSetPointerCapture(e.currentTarget, e.pointerId);
+    const targetGear = pickMtGearFromEvent(e);
+    shiftDragRef.current = { pointerId: e.pointerId, lastGear: targetGear };
+    setShiftDragging(true);
+    if (targetGear !== physics.gear) {
+      onShiftGear(targetGear);
+    }
+  };
+
+  const handleMtGatePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = shiftDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    e.preventDefault();
+    const targetGear = pickMtGearFromEvent(e);
+    if (targetGear !== drag.lastGear) {
+      drag.lastGear = targetGear;
+      onShiftGear(targetGear);
+    }
+  };
+
+  const releaseShiftDrag = (pointerId: number) => {
+    if (shiftDragRef.current?.pointerId !== pointerId) return;
+    shiftDragRef.current = null;
+    setShiftDragging(false);
+  };
 
   // Steering wheel pointer state
   const wheelPointerRef = useRef<{
@@ -318,9 +423,27 @@ export function DriveControls(props: DriveControlsProps) {
     return nearest;
   }, [sortedStops, physics.lastServedStopId, physics.x, physics.z]);
 
+  // Distance & relative compass bearing to the next target stop
+  const targetStopNav = useMemo(() => {
+    if (!targetStop) return null;
+    const dx = targetStop.x - physics.x;
+    const dz = targetStop.z - physics.z;
+    const distanceM = Math.round(Math.hypot(dx, dz));
+    // World bearing where 0 = +Z, +PI/2 = +X
+    const worldBearing = Math.atan2(dx, dz);
+    // Relative angle to bus heading: positive = left (CCW), negative = right (CW)
+    // CSS rotate clockwise = -(worldBearing - heading)
+    const relRad = Math.atan2(
+      Math.sin(worldBearing - physics.heading),
+      Math.cos(worldBearing - physics.heading),
+    );
+    const arrowDeg = -(relRad * 180) / Math.PI;
+    return { distanceM, arrowDeg };
+  }, [targetStop, physics.x, physics.z, physics.heading]);
+
   // Mini-map projection: +Z is UP (North), +X is LEFT (matching right-handed world viewed from +Y)
   const mapHalfRange = useMemo(() => {
-    let maxCoord = 115;
+    let maxCoord = 128;
     for (const stop of stops) {
       maxCoord = Math.max(maxCoord, Math.abs(stop.x) + 26, Math.abs(stop.z) + 26);
     }
@@ -417,6 +540,16 @@ export function DriveControls(props: DriveControlsProps) {
             onClick={onCycleCamera}
           >
             視点: {CAMERA_LABELS[cameraMode]}
+          </button>
+          <button
+            type="button"
+            className={`sb-btn sb-btn-glass sb-sound-quick ${soundEnabled ? 'is-on' : 'is-muted'}`}
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'サウンドをミュート' : 'サウンドをオン'}
+            title={soundEnabled ? 'サウンドON（クリックで消音）' : 'サウンドOFF（クリックで再生）'}
+            onClick={onToggleSound}
+          >
+            {soundEnabled ? '🔊 音ON' : '🔇 消音'}
           </button>
           <button
             type="button"
@@ -532,19 +665,27 @@ export function DriveControls(props: DriveControlsProps) {
             strokeWidth="1.5"
           />
 
-          {/* Town road grid lines */}
-          <g className="sb-minimap-grid" stroke="rgba(148, 163, 184, 0.22)" strokeWidth="4">
+          {/* Town road grid lines (20m wide boulevards at +/-84 and 0 + central roundabout) */}
+          <g className="sb-minimap-grid" stroke="rgba(148, 163, 184, 0.28)" strokeWidth="5.5">
             <line x1={toMapX(0)} y1="12" x2={toMapX(0)} y2={MAP_SIZE - 12} />
             <line x1="12" y1={toMapY(0)} x2={MAP_SIZE - 12} y2={toMapY(0)} />
             <rect
-              x={toMapX(70)}
-              y={toMapY(70)}
-              width={Math.abs(toMapX(-70) - toMapX(70))}
-              height={Math.abs(toMapY(-70) - toMapY(70))}
+              x={toMapX(84)}
+              y={toMapY(84)}
+              width={Math.abs(toMapX(-84) - toMapX(84))}
+              height={Math.abs(toMapY(-84) - toMapY(84))}
               rx="6"
               fill="none"
-              stroke="rgba(148, 163, 184, 0.2)"
-              strokeWidth="3"
+              stroke="rgba(148, 163, 184, 0.28)"
+              strokeWidth="5"
+            />
+            <circle
+              cx={toMapX(0)}
+              cy={toMapY(0)}
+              r={Math.max(8, 20 * mapScale)}
+              fill="none"
+              stroke="rgba(148, 163, 184, 0.34)"
+              strokeWidth="4"
             />
           </g>
 
@@ -627,10 +768,25 @@ export function DriveControls(props: DriveControlsProps) {
 
         {targetStop ? (
           <div className="sb-minimap-footer">
-            <span className="sb-minimap-next-label">つぎの停留所</span>
-            <strong className="sb-minimap-next-name">
-              {targetStop.order}. {targetStop.name}
-            </strong>
+            <div className="sb-minimap-nav-row">
+              <div className="sb-minimap-nav-text">
+                <span className="sb-minimap-next-label">
+                  つぎの停留所 {targetStopNav ? `(${targetStopNav.distanceM}m)` : ''}
+                </span>
+                <strong className="sb-minimap-next-name">
+                  {targetStop.order}. {targetStop.name}
+                </strong>
+              </div>
+              {targetStopNav ? (
+                <span
+                  className="sb-compass-arrow"
+                  aria-hidden="true"
+                  style={{ transform: `rotate(${targetStopNav.arrowDeg}deg)` }}
+                >
+                  ▲
+                </span>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </aside>
@@ -871,61 +1027,178 @@ export function DriveControls(props: DriveControlsProps) {
             </div>
           </div>
 
-          {/* Interactive Shift Gate & Lever Console */}
-          <div className="sb-shifter" role="group" aria-label="ギアシフト操作">
-            <div className="sb-shifter-top">
-              <button
-                type="button"
-                className={`sb-trans-toggle is-${physics.transmission.toLowerCase()}`}
-                onClick={onToggleTransmission}
-                title="AT / MT を切り替え"
-              >
-                <span className={physics.transmission === 'AT' ? 'is-current' : ''}>
-                  AT
-                </span>
-                <span className="sb-trans-divider">/</span>
-                <span className={physics.transmission === 'MT' ? 'is-current' : ''}>
-                  MT
-                </span>
-              </button>
+          {/* Interactive Shift Lever Console (AT Vertical Lever & MT H-Pattern Lever) */}
+          <div className="sb-shifter" role="group" aria-label="シフトレバー操作">
+            <div className="sb-shifter-console">
+              <div className="sb-shifter-meta">
+                <button
+                  type="button"
+                  className={`sb-trans-toggle is-${physics.transmission.toLowerCase()}`}
+                  onClick={onToggleTransmission}
+                  title="AT / MT を切り替え"
+                >
+                  <span className={physics.transmission === 'AT' ? 'is-current' : ''}>
+                    AT
+                  </span>
+                  <span className="sb-trans-divider">/</span>
+                  <span className={physics.transmission === 'MT' ? 'is-current' : ''}>
+                    MT
+                  </span>
+                </button>
 
-              <div className="sb-gear-gate">
-                {(physics.transmission === 'AT' ? AT_GATES : MT_GATES).map((gate) => {
-                  const isActive = physics.gear === gate;
-                  return (
-                    <button
-                      key={gate}
-                      type="button"
-                      className={`sb-gear-btn ${isActive ? 'is-active' : ''} ${
-                        gate === 'R' ? 'is-rev' : gate === 'P' ? 'is-park' : ''
-                      }`}
-                      aria-pressed={isActive}
-                      onClick={() => onShiftGear(gate)}
-                    >
-                      {gate}
-                    </button>
-                  );
-                })}
+                {physics.transmission === 'MT' ? (
+                  <button
+                    type="button"
+                    className={`sb-park-btn ${physics.gear === 'P' ? 'is-active' : ''}`}
+                    aria-pressed={physics.gear === 'P'}
+                    onClick={() => onShiftGear('P')}
+                  >
+                    P 駐車
+                  </button>
+                ) : null}
+
+                <div className="sb-shift-paddles-col">
+                  <button
+                    type="button"
+                    className="sb-paddle-btn sb-paddle-up"
+                    onClick={onShiftUp}
+                    aria-label="シフトアップ"
+                  >
+                    ▲ UP
+                  </button>
+                  <button
+                    type="button"
+                    className="sb-paddle-btn sb-paddle-down"
+                    onClick={onShiftDown}
+                    aria-label="シフトダウン"
+                  >
+                    ▼ DOWN
+                  </button>
+                </div>
               </div>
-            </div>
 
-            <div className="sb-shift-paddles">
-              <button
-                type="button"
-                className="sb-paddle-btn sb-paddle-down"
-                onClick={onShiftDown}
-                aria-label="シフトダウン"
-              >
-                SHIFT −
-              </button>
-              <button
-                type="button"
-                className="sb-paddle-btn sb-paddle-up"
-                onClick={onShiftUp}
-                aria-label="シフトアップ"
-              >
-                SHIFT +
-              </button>
+              {physics.transmission === 'AT' ? (
+                <div className="sb-at-lever-box">
+                  <div className="sb-at-labels" role="group" aria-label="ATシフトポジション">
+                    {AT_SLOTS.map((slot) => {
+                      const active =
+                        physics.gear === slot.gear ||
+                        (slot.gear === 'D' && ['1', '2', '3', '4', '5'].includes(physics.gear));
+                      return (
+                        <button
+                          key={slot.gear}
+                          type="button"
+                          className={`sb-at-label-btn ${active ? 'is-active' : ''} ${
+                            slot.gear === 'R' ? 'is-rev' : slot.gear === 'P' ? 'is-park' : ''
+                          }`}
+                          aria-pressed={active}
+                          onClick={() => onShiftGear(slot.gear)}
+                        >
+                          {slot.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div
+                    className={`sb-at-track ${shiftDragging ? 'is-dragging' : ''}`}
+                    style={{ touchAction: 'none' }}
+                    aria-label="ATシフトレバー（上下にドラッグ）"
+                    onPointerDown={handleAtGatePointerDown}
+                    onPointerMove={handleAtGatePointerMove}
+                    onPointerUp={(e) => releaseShiftDrag(e.pointerId)}
+                    onPointerCancel={(e) => releaseShiftDrag(e.pointerId)}
+                    onLostPointerCapture={(e) => releaseShiftDrag(e.pointerId)}
+                  >
+                    <div className="sb-at-slot-groove" aria-hidden="true" />
+                    {AT_SLOTS.map((slot) => (
+                      <span
+                        key={slot.gear}
+                        className="sb-at-detent"
+                        style={{ top: `${slot.yPct}%` }}
+                        aria-hidden="true"
+                      />
+                    ))}
+                    <div
+                      className={`sb-at-knob ${gearToneClass}`}
+                      style={{
+                        top: `${
+                          (
+                            AT_SLOTS.find((s) => s.gear === physics.gear) ??
+                            AT_SLOTS[3]
+                          ).yPct
+                        }%`,
+                      }}
+                    >
+                      <span className="sb-at-knob-grip" />
+                      <span className="sb-at-knob-tag">{gearReadout}</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className={`sb-mt-gate-box ${shiftDragging ? 'is-dragging' : ''}`}
+                  style={{ touchAction: 'none' }}
+                  aria-label="MT 5速Hパターンシフトレバー（ドラッグまたはタップ）"
+                  onPointerDown={handleMtGatePointerDown}
+                  onPointerMove={handleMtGatePointerMove}
+                  onPointerUp={(e) => releaseShiftDrag(e.pointerId)}
+                  onPointerCancel={(e) => releaseShiftDrag(e.pointerId)}
+                  onLostPointerCapture={(e) => releaseShiftDrag(e.pointerId)}
+                >
+                  {/* Realistic H-Pattern Shift Gate Groove SVG */}
+                  <svg className="sb-mt-gate-svg" viewBox="0 0 100 100" aria-hidden="true">
+                    <path
+                      d="M 18 20 L 18 80 M 50 20 L 50 80 M 82 20 L 82 80 M 18 50 L 82 50"
+                      fill="none"
+                      stroke="#050911"
+                      strokeWidth="9"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M 18 20 L 18 80 M 50 20 L 50 80 M 82 20 L 82 80 M 18 50 L 82 50"
+                      fill="none"
+                      stroke="rgba(148, 163, 184, 0.35)"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+
+                  {MT_H_SLOTS.map((slot) => {
+                    const active = physics.gear === slot.gear;
+                    return (
+                      <span
+                        key={slot.gear}
+                        className={`sb-mt-slot-label ${active ? 'is-active' : ''} ${
+                          slot.gear === 'R' ? 'is-rev' : ''
+                        }`}
+                        style={{ left: `${slot.xPct}%`, top: `${slot.yPct}%` }}
+                      >
+                        {slot.label}
+                      </span>
+                    );
+                  })}
+
+                  {/* Draggable Spherical Bus Shift Knob */}
+                  {(() => {
+                    const activeSlot =
+                      MT_H_SLOTS.find((s) => s.gear === physics.gear) ?? MT_H_SLOTS[3];
+                    return (
+                      <div
+                        className={`sb-mt-knob ${gearToneClass} ${
+                          physics.gear === 'P' ? 'is-parked' : ''
+                        }`}
+                        style={{
+                          left: `${activeSlot.xPct}%`,
+                          top: `${activeSlot.yPct}%`,
+                        }}
+                      >
+                        <span className="sb-mt-knob-cap">{physics.gear}</span>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
           </div>
         </section>

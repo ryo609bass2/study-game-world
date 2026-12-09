@@ -10,20 +10,20 @@ import type { BusStopZone, CityMapLayout, MapCollider } from '../types/game.ts';
  * - Vehicle local +X is LEFT (Japan left-hand traffic & left passenger doors).
  *   In world space, vehicle left vector is (cos(h), 0, -sin(h)).
  *
- * Road Network (~230m x 230m, worldHalfSize = 115):
- * - Outer arterial ring boulevards centered at X = -76, X = +76, Z = -76, Z = +76
+ * Road Network (~264m x 264m, worldHalfSize = 132):
+ * - Outer arterial ring boulevards centered at X = -84, X = +84, Z = -84, Z = +84
  * - Central cross avenues centered at X = 0, Z = 0
- * - Central roundabout at (0, 0): inner island radius = 11m, outer road radius = 25m
- * - Road width = 14m (asphalt +/-7m from centerline), sidewalks +/-7m..+/-10.5m
- * - All 6 bus stops sit cleanly in the left lane (offset 4.2m from road centerline,
- *   i.e., +/-80.2m), well clear of every intersection and collider.
+ * - Central roundabout at (0, 0): inner island radius = 11m, outer road radius = 30m
+ * - Road width = 20m (asphalt +/-10m from centerline), sidewalks +/-10m..+/-13.5m
+ * - All 6 bus stops sit cleanly in the left lane (offset 6.5m from road centerline,
+ *   i.e., +/-90.5m), well clear of every intersection and collider.
  */
 
-const ROAD_HALF_WIDTH = 7;
-const OUTER_ROAD_POS = 76;
-const SIDEWALK_OUTER = 10.5;
+const ROAD_HALF_WIDTH = 10;
+const OUTER_ROAD_POS = 84;
+const SIDEWALK_OUTER = 13.5;
 const ROUNDABOUT_INNER_R = 11;
-const ROUNDABOUT_OUTER_R = 25;
+const ROUNDABOUT_OUTER_R = 30;
 
 const BUS_STOPS: BusStopZone[] = [
   {
@@ -31,11 +31,11 @@ const BUS_STOPS: BusStopZone[] = [
     name: '国会議事堂前',
     landmark: '国会議事堂',
     themeUnitId: 'S01',
-    x: -28,
-    z: -80.2,
+    x: -32,
+    z: -90.5,
     heading: Math.PI / 2, // Facing +X (East); left curb is -Z (North)
-    length: 14,
-    width: 4.5,
+    length: 16,
+    width: 5.4,
     order: 1,
   },
   {
@@ -43,11 +43,11 @@ const BUS_STOPS: BusStopZone[] = [
     name: '歴史資料館前',
     landmark: '歴史博物館',
     themeUnitId: 'S02',
-    x: 38,
-    z: -80.2,
+    x: 42,
+    z: -90.5,
     heading: Math.PI / 2, // Facing +X (East); left curb is -Z (North)
-    length: 14,
-    width: 4.5,
+    length: 16,
+    width: 5.4,
     order: 2,
   },
   {
@@ -55,11 +55,11 @@ const BUS_STOPS: BusStopZone[] = [
     name: '城下町通り',
     landmark: '天守閣公園',
     themeUnitId: 'S02',
-    x: 80.2,
-    z: -34,
+    x: 90.5,
+    z: -38,
     heading: 0, // Facing +Z (South); left curb is +X (East)
-    length: 14,
-    width: 4.5,
+    length: 16,
+    width: 5.4,
     order: 3,
   },
   {
@@ -67,11 +67,11 @@ const BUS_STOPS: BusStopZone[] = [
     name: 'みなと近代化広場',
     landmark: '赤レンガ倉庫',
     themeUnitId: 'S03',
-    x: 38,
-    z: 80.2,
+    x: 42,
+    z: 90.5,
     heading: -Math.PI / 2, // Facing -X (West); left curb is +Z (South / Waterfront)
-    length: 14,
-    width: 4.5,
+    length: 16,
+    width: 5.4,
     order: 4,
   },
   {
@@ -79,11 +79,11 @@ const BUS_STOPS: BusStopZone[] = [
     name: '国際交流ポート',
     landmark: '国際ターミナル',
     themeUnitId: 'S04',
-    x: -38,
-    z: 80.2,
+    x: -42,
+    z: 90.5,
     heading: -Math.PI / 2, // Facing -X (West); left curb is +Z (South / Waterfront)
-    length: 14,
-    width: 4.5,
+    length: 16,
+    width: 5.4,
     order: 5,
   },
   {
@@ -91,11 +91,11 @@ const BUS_STOPS: BusStopZone[] = [
     name: '市民センター前',
     landmark: '市役所・広場',
     themeUnitId: 'S01',
-    x: -80.2,
-    z: 34,
+    x: -90.5,
+    z: 38,
     heading: Math.PI, // Facing -Z (North); left curb is -X (West)
-    length: 14,
-    width: 4.5,
+    length: 16,
+    width: 5.4,
     order: 6,
   },
 ];
@@ -104,57 +104,57 @@ const MAP_COLLIDERS: MapCollider[] = [
   // Central roundabout clock tower island (strictly inside r = 11m; max corner r = 10.18m)
   { id: 'central-island', x: 0, z: 0, halfWidth: 7.2, halfDepth: 7.2, kind: 'prop' },
 
-  // --- Outer North Perimeter (Z <= -90, clear of Z = -83 road & -86.5 sidewalk) ---
-  { id: 'landmark-diet', x: -28, z: -101, halfWidth: 16, halfDepth: 9, kind: 'building' },
-  { id: 'landmark-history', x: 38, z: -101, halfWidth: 14, halfDepth: 9, kind: 'building' },
-  { id: 'north-center-hall', x: 5, z: -102, halfWidth: 9, halfDepth: 8, kind: 'building' },
-  { id: 'nw-corner-tower', x: -101, z: -101, halfWidth: 10, halfDepth: 10, kind: 'building' },
-  { id: 'ne-corner-tower', x: 101, z: -101, halfWidth: 10, halfDepth: 10, kind: 'building' },
+  // --- Outer North Perimeter (Z <= -101, clear of Z = -94 road & -97.5 sidewalk) ---
+  { id: 'landmark-diet', x: -32, z: -111, halfWidth: 16, halfDepth: 9, kind: 'building' },
+  { id: 'landmark-history', x: 42, z: -111, halfWidth: 14, halfDepth: 9, kind: 'building' },
+  { id: 'north-center-hall', x: 5, z: -112, halfWidth: 9, halfDepth: 8, kind: 'building' },
+  { id: 'nw-corner-tower', x: -111, z: -111, halfWidth: 10, halfDepth: 10, kind: 'building' },
+  { id: 'ne-corner-tower', x: 111, z: -111, halfWidth: 10, halfDepth: 10, kind: 'building' },
 
-  // --- Outer East Perimeter (X >= 90, clear of X = 83 road & 86.5 sidewalk) ---
-  { id: 'landmark-castle', x: 101, z: -34, halfWidth: 10, halfDepth: 13, kind: 'building' },
-  { id: 'east-center-pavilion', x: 102, z: 0, halfWidth: 9, halfDepth: 8, kind: 'building' },
-  { id: 'east-south-town', x: 101, z: 36, halfWidth: 10, halfDepth: 15, kind: 'building' },
+  // --- Outer East Perimeter (X >= 101, clear of X = 94 road & 97.5 sidewalk) ---
+  { id: 'landmark-castle', x: 111, z: -38, halfWidth: 10, halfDepth: 13, kind: 'building' },
+  { id: 'east-center-pavilion', x: 112, z: 0, halfWidth: 9, halfDepth: 8, kind: 'building' },
+  { id: 'east-south-town', x: 111, z: 38, halfWidth: 10, halfDepth: 15, kind: 'building' },
 
-  // --- Outer South Waterfront (Z >= 90, clear of Z = 83 road & 86.5 sidewalk) ---
-  { id: 'landmark-modern', x: 38, z: 97, halfWidth: 14, halfDepth: 7, kind: 'building' },
-  { id: 'landmark-port', x: -38, z: 97, halfWidth: 15, halfDepth: 7, kind: 'building' },
-  { id: 'harbor-seawall-center', x: 0, z: 99, halfWidth: 18, halfDepth: 3, kind: 'boundary' },
-  { id: 'harbor-seawall-east', x: 84, z: 99, halfWidth: 26, halfDepth: 3, kind: 'boundary' },
-  { id: 'harbor-seawall-west', x: -84, z: 99, halfWidth: 26, halfDepth: 3, kind: 'boundary' },
+  // --- Outer South Waterfront (Z >= 100, clear of Z = 94 road & 97.5 sidewalk) ---
+  { id: 'landmark-modern', x: 42, z: 107, halfWidth: 14, halfDepth: 7, kind: 'building' },
+  { id: 'landmark-port', x: -42, z: 107, halfWidth: 15, halfDepth: 7, kind: 'building' },
+  { id: 'harbor-seawall-center', x: 0, z: 110, halfWidth: 18, halfDepth: 3, kind: 'boundary' },
+  { id: 'harbor-seawall-east', x: 92, z: 110, halfWidth: 28, halfDepth: 3, kind: 'boundary' },
+  { id: 'harbor-seawall-west', x: -92, z: 110, halfWidth: 28, halfDepth: 3, kind: 'boundary' },
 
-  // --- Outer West Perimeter (X <= -90, clear of X = -83 road & -86.5 sidewalk) ---
-  { id: 'landmark-civic', x: -101, z: 34, halfWidth: 10, halfDepth: 13, kind: 'building' },
-  { id: 'west-center-annex', x: -102, z: 0, halfWidth: 9, halfDepth: 8, kind: 'building' },
-  { id: 'west-north-school', x: -101, z: -36, halfWidth: 10, halfDepth: 15, kind: 'building' },
+  // --- Outer West Perimeter (X <= -101, clear of X = -94 road & -97.5 sidewalk) ---
+  { id: 'landmark-civic', x: -111, z: 38, halfWidth: 10, halfDepth: 13, kind: 'building' },
+  { id: 'west-center-annex', x: -112, z: 0, halfWidth: 9, halfDepth: 8, kind: 'building' },
+  { id: 'west-north-school', x: -111, z: -38, halfWidth: 10, halfDepth: 15, kind: 'building' },
 
-  // --- NW Inner Quadrant (X in [-61,-14], Z in [-61,-14], all corners r >= 37.7m > 28.5m) ---
-  { id: 'quad-nw-main', x: -47, z: -47, halfWidth: 14, halfDepth: 14, kind: 'building' },
-  { id: 'quad-nw-south', x: -48, z: -21, halfWidth: 13, halfDepth: 7, kind: 'building' },
-  { id: 'quad-nw-east', x: -21, z: -48, halfWidth: 7, halfDepth: 13, kind: 'building' },
+  // --- NW Inner Quadrant (X in [-66,-17], Z in [-66,-17], all corners r >= 42.5m > 33.5m) ---
+  { id: 'quad-nw-main', x: -52, z: -52, halfWidth: 14, halfDepth: 14, kind: 'building' },
+  { id: 'quad-nw-south', x: -52, z: -24, halfWidth: 13, halfDepth: 7, kind: 'building' },
+  { id: 'quad-nw-east', x: -24, z: -52, halfWidth: 7, halfDepth: 13, kind: 'building' },
 
-  // --- NE Inner Quadrant (X in [14,61], Z in [-61,-14], all corners r >= 37.7m) ---
-  { id: 'quad-ne-main', x: 47, z: -47, halfWidth: 14, halfDepth: 14, kind: 'building' },
-  { id: 'quad-ne-south', x: 48, z: -21, halfWidth: 13, halfDepth: 7, kind: 'building' },
-  { id: 'quad-ne-west', x: 21, z: -48, halfWidth: 7, halfDepth: 13, kind: 'building' },
+  // --- NE Inner Quadrant (X in [17,66], Z in [-66,-17], all corners r >= 42.5m) ---
+  { id: 'quad-ne-main', x: 52, z: -52, halfWidth: 14, halfDepth: 14, kind: 'building' },
+  { id: 'quad-ne-south', x: 52, z: -24, halfWidth: 13, halfDepth: 7, kind: 'building' },
+  { id: 'quad-ne-west', x: 24, z: -52, halfWidth: 7, halfDepth: 13, kind: 'building' },
 
-  // --- SE Inner Quadrant (X in [14,61], Z in [14,61], all corners r >= 37.7m) ---
-  { id: 'quad-se-main', x: 47, z: 47, halfWidth: 14, halfDepth: 14, kind: 'building' },
-  { id: 'quad-se-north', x: 48, z: 21, halfWidth: 13, halfDepth: 7, kind: 'building' },
-  { id: 'quad-se-west', x: 21, z: 48, halfWidth: 7, halfDepth: 13, kind: 'building' },
+  // --- SE Inner Quadrant (X in [17,66], Z in [17,66], all corners r >= 42.5m) ---
+  { id: 'quad-se-main', x: 52, z: 52, halfWidth: 14, halfDepth: 14, kind: 'building' },
+  { id: 'quad-se-north', x: 52, z: 24, halfWidth: 13, halfDepth: 7, kind: 'building' },
+  { id: 'quad-se-west', x: 24, z: 52, halfWidth: 7, halfDepth: 13, kind: 'building' },
 
-  // --- SW Inner Quadrant (X in [-61,-14], Z in [14,61], all corners r >= 37.7m) ---
-  { id: 'quad-sw-main', x: -47, z: 47, halfWidth: 14, halfDepth: 14, kind: 'building' },
-  { id: 'quad-sw-north', x: -48, z: 21, halfWidth: 13, halfDepth: 7, kind: 'building' },
-  { id: 'quad-sw-east', x: -21, z: 48, halfWidth: 7, halfDepth: 13, kind: 'building' },
+  // --- SW Inner Quadrant (X in [-66,-17], Z in [17,66], all corners r >= 42.5m) ---
+  { id: 'quad-sw-main', x: -52, z: 52, halfWidth: 14, halfDepth: 14, kind: 'building' },
+  { id: 'quad-sw-north', x: -52, z: 24, halfWidth: 13, halfDepth: 7, kind: 'building' },
+  { id: 'quad-sw-east', x: -24, z: 52, halfWidth: 7, halfDepth: 13, kind: 'building' },
 ];
 
 export const CITY_MAP_LAYOUT: CityMapLayout = {
-  worldHalfSize: 115,
+  worldHalfSize: 132,
   spawn: {
-    x: -60,
-    z: -80.2,
-    heading: Math.PI / 2, // Facing +X toward 国会議事堂前 (32m ahead)
+    x: -66,
+    z: -90.5,
+    heading: Math.PI / 2, // Facing +X toward 国会議事堂前 (34m ahead)
   },
   stops: BUS_STOPS,
   colliders: MAP_COLLIDERS,
@@ -591,7 +591,7 @@ export function buildCityScene(scene: THREE.Scene): {
   sunLight.shadow.mapSize.height = 2048;
   sunLight.shadow.camera.near = 20;
   sunLight.shadow.camera.far = 310;
-  const shadowExtent = 128;
+  const shadowExtent = 148;
   sunLight.shadow.camera.left = -shadowExtent;
   sunLight.shadow.camera.right = shadowExtent;
   sunLight.shadow.camera.top = shadowExtent;
@@ -687,31 +687,31 @@ export function buildCityScene(scene: THREE.Scene): {
   const castleStoneMat = trackMat(new THREE.MeshStandardMaterial({ map: castleStoneTex, roughness: 0.88 }), tracker);
 
   // --- Base Ground & Shimmering Ocean ---
-  // Land mass stops at Z = 104 (harbor seawall edge)
-  const landGeo = trackGeo(new THREE.PlaneGeometry(520, 320), tracker);
+  // Land mass stops at Z = 114 (harbor seawall edge)
+  const landGeo = trackGeo(new THREE.PlaneGeometry(560, 340), tracker);
   const landMesh = new THREE.Mesh(landGeo, grassMat);
   landMesh.rotation.x = -Math.PI / 2;
-  landMesh.position.set(0, -0.08, -56); // spans Z = -216 .. +104
+  landMesh.position.set(0, -0.08, -56); // spans Z = -226 .. +114
   landMesh.receiveShadow = true;
   root.add(landMesh);
 
   // Urban concrete base deck across town
-  const urbanPadGeo = trackGeo(new THREE.PlaneGeometry(236, 206), tracker);
+  const urbanPadGeo = trackGeo(new THREE.PlaneGeometry(264, 232), tracker);
   const urbanPad = new THREE.Mesh(urbanPadGeo, concreteMat);
   urbanPad.rotation.x = -Math.PI / 2;
-  urbanPad.position.set(0, -0.02, 1); // spans Z = -102 .. +104
+  urbanPad.position.set(0, -0.02, -2); // spans Z = -118 .. +114
   urbanPad.receiveShadow = true;
   root.add(urbanPad);
 
-  // Seawall embankment at Z = 104
-  const seawallGeo = trackGeo(new THREE.BoxGeometry(280, 2.4, 2.2), tracker);
+  // Seawall embankment at Z = 114.5
+  const seawallGeo = trackGeo(new THREE.BoxGeometry(310, 2.4, 2.2), tracker);
   const seawall = new THREE.Mesh(seawallGeo, curbMat);
-  seawall.position.set(0, -1.0, 104.5);
+  seawall.position.set(0, -1.0, 114.5);
   seawall.receiveShadow = true;
   root.add(seawall);
 
   // Ocean extending far south
-  const oceanGeo = trackGeo(new THREE.PlaneGeometry(680, 360), tracker);
+  const oceanGeo = trackGeo(new THREE.PlaneGeometry(720, 380), tracker);
   const oceanMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0x166ba0,
@@ -724,19 +724,19 @@ export function buildCityScene(scene: THREE.Scene): {
   );
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   ocean.rotation.x = -Math.PI / 2;
-  ocean.position.set(0, -0.85, 280); // spans Z = 100 .. 460
+  ocean.position.set(0, -0.85, 300); // spans Z = 110 .. 490
   ocean.receiveShadow = true;
   root.add(ocean);
 
   // Shimmering foam strip along seawall
-  const foamGeo = trackGeo(new THREE.PlaneGeometry(280, 2.2), tracker);
+  const foamGeo = trackGeo(new THREE.PlaneGeometry(310, 2.2), tracker);
   const foamMat = trackMat(
     new THREE.MeshBasicMaterial({ color: 0xe6f7ff, transparent: true, opacity: 0.55 }),
     tracker,
   );
   const foamStrip = new THREE.Mesh(foamGeo, foamMat);
   foamStrip.rotation.x = -Math.PI / 2;
-  foamStrip.position.set(0, -0.78, 106.5);
+  foamStrip.position.set(0, -0.78, 116.5);
   root.add(foamStrip);
 
   // --- Road Network ---
@@ -760,21 +760,21 @@ export function buildCityScene(scene: THREE.Scene): {
     root.add(mesh);
   };
 
-  // Outer North & South Boulevards (each split cleanly between intersections: [-69,-7] and [7,69], length 62m)
+  // Outer North & South Boulevards (each split cleanly between intersections: [-74,-10] and [10,74], length 64m)
   for (const zPos of [-OUTER_ROAD_POS, OUTER_ROAD_POS]) {
-    addRoadSegment(-38, zPos, 62, ROAD_HALF_WIDTH * 2, true);
-    addRoadSegment(38, zPos, 62, ROAD_HALF_WIDTH * 2, true);
+    addRoadSegment(-42, zPos, 64, ROAD_HALF_WIDTH * 2, true);
+    addRoadSegment(42, zPos, 64, ROAD_HALF_WIDTH * 2, true);
   }
-  // Outer West & East Boulevards (split between intersections: [-69,-7] and [7,69], length 62m)
+  // Outer West & East Boulevards (split between intersections: [-74,-10] and [10,74], length 64m)
   for (const xPos of [-OUTER_ROAD_POS, OUTER_ROAD_POS]) {
-    addRoadSegment(xPos, -38, 62, ROAD_HALF_WIDTH * 2, false);
-    addRoadSegment(xPos, 38, 62, ROAD_HALF_WIDTH * 2, false);
+    addRoadSegment(xPos, -42, 64, ROAD_HALF_WIDTH * 2, false);
+    addRoadSegment(xPos, 42, 64, ROAD_HALF_WIDTH * 2, false);
   }
-  // Central Cross Avenues connecting outer ring to roundabout (24m..69m => length 45m, centered at +/-46.5)
-  addRoadSegment(0, -46.5, 45, ROAD_HALF_WIDTH * 2, false);
-  addRoadSegment(0, 46.5, 45, ROAD_HALF_WIDTH * 2, false);
-  addRoadSegment(-46.5, 0, 45, ROAD_HALF_WIDTH * 2, true);
-  addRoadSegment(46.5, 0, 45, ROAD_HALF_WIDTH * 2, true);
+  // Central Cross Avenues connecting outer ring to roundabout (28m..74m => length 46m, centered at +/-51)
+  addRoadSegment(0, -51, 46, ROAD_HALF_WIDTH * 2, false);
+  addRoadSegment(0, 51, 46, ROAD_HALF_WIDTH * 2, false);
+  addRoadSegment(-51, 0, 46, ROAD_HALF_WIDTH * 2, true);
+  addRoadSegment(51, 0, 46, ROAD_HALF_WIDTH * 2, true);
 
   // Intersection asphalt boxes (8 outer junctions)
   const junctionGeo = trackGeo(new THREE.PlaneGeometry(ROAD_HALF_WIDTH * 2, ROAD_HALF_WIDTH * 2), tracker);
@@ -804,8 +804,8 @@ export function buildCityScene(scene: THREE.Scene): {
   ringMesh.receiveShadow = true;
   root.add(ringMesh);
 
-  // Dashed lane ring inside roundabout (r = 18m)
-  const laneMarkGeo = trackGeo(new THREE.RingGeometry(17.85, 18.15, 48), tracker);
+  // Dashed lane ring inside roundabout (r = 20.5m)
+  const laneMarkGeo = trackGeo(new THREE.RingGeometry(20.32, 20.68, 48), tracker);
   const laneMarkMat = trackMat(
     new THREE.MeshBasicMaterial({ color: 0xf4f6f8, transparent: true, opacity: 0.72 }),
     tracker,
@@ -821,7 +821,7 @@ export function buildCityScene(scene: THREE.Scene): {
     new THREE.MeshBasicMaterial({ map: crosswalkTex, transparent: true, depthWrite: false }),
     tracker,
   );
-  const crosswalkGeo = trackGeo(new THREE.PlaneGeometry(12.2, 3.2), tracker);
+  const crosswalkGeo = trackGeo(new THREE.PlaneGeometry(17.6, 3.4), tracker);
   const addCrosswalk = (x: number, z: number, rotateY: number) => {
     const cw = new THREE.Mesh(crosswalkGeo, crosswalkMat);
     cw.rotation.x = -Math.PI / 2;
@@ -871,10 +871,10 @@ export function buildCityScene(scene: THREE.Scene): {
     root.add(mesh);
   };
   // Outer promenade & perimeter curbs
-  addCurbStrip(0, -OUTER_ROAD_POS - SIDEWALK_OUTER + 1.75, 168, 3.5);
-  addCurbStrip(0, OUTER_ROAD_POS + SIDEWALK_OUTER - 1.75, 168, 3.5);
-  addCurbStrip(-OUTER_ROAD_POS - SIDEWALK_OUTER + 1.75, 0, 3.5, 168);
-  addCurbStrip(OUTER_ROAD_POS + SIDEWALK_OUTER - 1.75, 0, 3.5, 168);
+  addCurbStrip(0, -OUTER_ROAD_POS - SIDEWALK_OUTER + 1.75, 196, 3.5);
+  addCurbStrip(0, OUTER_ROAD_POS + SIDEWALK_OUTER - 1.75, 196, 3.5);
+  addCurbStrip(-OUTER_ROAD_POS - SIDEWALK_OUTER + 1.75, 0, 3.5, 196);
+  addCurbStrip(OUTER_ROAD_POS + SIDEWALK_OUTER - 1.75, 0, 3.5, 196);
 
   // --- Central Roundabout Clock Tower Park (r <= 10.6m) ---
   const islandGroup = new THREE.Group();
@@ -989,24 +989,24 @@ export function buildCityScene(scene: THREE.Scene): {
   };
 
   // Place street lamps & trees cleanly along outer sidewalks (never inside bus stops!)
-  for (const offset of [-58, -14, 14, 58]) {
-    addStreetLamp(offset, -84.2, -Math.PI / 2);
-    addStreetLamp(offset, 84.2, Math.PI / 2);
-    addStreetLamp(-84.2, offset, 0);
-    addStreetLamp(84.2, offset, Math.PI);
+  for (const offset of [-66, -16, 16, 66]) {
+    addStreetLamp(offset, -95.4, -Math.PI / 2);
+    addStreetLamp(offset, 95.4, Math.PI / 2);
+    addStreetLamp(-95.4, offset, 0);
+    addStreetLamp(95.4, offset, Math.PI);
   }
-  for (const offset of [-54, -22, 22, 54]) {
-    addTree(offset, -65.2, false, 0.92);
-    addTree(offset, 65.2, false, 0.92);
-    addTree(-65.2, offset, false, 0.92);
-    addTree(65.2, offset, false, 0.92);
+  for (const offset of [-58, -24, 24, 58]) {
+    addTree(offset, -71.6, false, 0.92);
+    addTree(offset, 71.6, false, 0.92);
+    addTree(-71.6, offset, false, 0.92);
+    addTree(71.6, offset, false, 0.92);
   }
   // Trees along central avenues
-  for (const pos of [-56, -38, 38, 56]) {
-    addTree(-10.2, pos, pos < 0, 0.88);
-    addTree(10.2, pos, pos > 0, 0.88);
-    addTree(pos, -10.2, pos > 0, 0.88);
-    addTree(pos, 10.2, pos < 0, 0.88);
+  for (const pos of [-60, -42, 42, 60]) {
+    addTree(-12.4, pos, pos < 0, 0.88);
+    addTree(12.4, pos, pos > 0, 0.88);
+    addTree(pos, -12.4, pos > 0, 0.88);
+    addTree(pos, 12.4, pos < 0, 0.88);
   }
 
   // --- Japanese Guardrails along Harbor Promenade & Corner Sidewalks ---
@@ -1040,9 +1040,9 @@ export function buildCityScene(scene: THREE.Scene): {
     root.add(g);
   };
   // Waterfront promenade guardrails
-  addGuardrail(0, 103.2, 36, 0);
-  addGuardrail(-82, 103.2, 46, 0);
-  addGuardrail(82, 103.2, 46, 0);
+  addGuardrail(0, 113.2, 36, 0);
+  addGuardrail(-92, 113.2, 50, 0);
+  addGuardrail(92, 113.2, 50, 0);
 
   // --- Animated Traffic Lights at Major Intersections ---
   const trafficLights: TrafficLightGroup[] = [];
@@ -1098,12 +1098,12 @@ export function buildCityScene(scene: THREE.Scene): {
     trafficLights.push({ phaseOffset, redMat, yellowMat, greenMat });
   };
 
-  addTrafficLight(-8.5, -67.5, Math.PI, 0);
-  addTrafficLight(8.5, -84.5, 0, Math.PI);
-  addTrafficLight(8.5, 67.5, 0, 0);
-  addTrafficLight(-8.5, 84.5, Math.PI, Math.PI);
-  addTrafficLight(67.5, 8.5, -Math.PI / 2, Math.PI / 2);
-  addTrafficLight(-67.5, -8.5, Math.PI / 2, Math.PI / 2);
+  addTrafficLight(-11.8, -72.2, Math.PI, 0);
+  addTrafficLight(11.8, -95.8, 0, Math.PI);
+  addTrafficLight(11.8, 72.2, 0, 0);
+  addTrafficLight(-11.8, 95.8, Math.PI, Math.PI);
+  addTrafficLight(72.2, 11.8, -Math.PI / 2, Math.PI / 2);
+  addTrafficLight(-72.2, -11.8, Math.PI / 2, Math.PI / 2);
 
   // --- 6 Detailed Thematic Landmarks ---
 
@@ -1158,11 +1158,11 @@ export function buildCityScene(scene: THREE.Scene): {
     stairs.position.set(0, 0.6, 8.2);
     g.add(stairs);
 
-    g.position.set(-28, 0, -101);
+    g.position.set(-32, 0, -111);
     root.add(g);
   }
 
-  // 2. 歴史博物館 (History Museum — Imperial Crown style) at (38, -101)
+  // 2. 歴史博物館 (History Museum — Imperial Crown style) at (42, -111)
   {
     const g = new THREE.Group();
     const mainBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(25, 8.5, 14), tracker), warmStoneMat);
@@ -1193,11 +1193,11 @@ export function buildCityScene(scene: THREE.Scene): {
     doorGlass.position.set(0, 2.2, 9.4);
     g.add(doorGlass);
 
-    g.position.set(38, 0, -101);
+    g.position.set(42, 0, -111);
     root.add(g);
   }
 
-  // 3. 天守閣公園 (Japanese Castle Keep on Ishigaki Stone Wall) at (101, -34)
+  // 3. 天守閣公園 (Japanese Castle Keep on Ishigaki Stone Wall) at (111, -38)
   {
     const g = new THREE.Group();
     // Sloped stone wall base (石垣)
@@ -1243,14 +1243,14 @@ export function buildCityScene(scene: THREE.Scene): {
     }
 
     // Cherry blossoms flanking the castle park
-    addTree(91.5, -21, true, 1.15);
-    addTree(91.5, -47, true, 1.15);
+    addTree(101.5, -24, true, 1.15);
+    addTree(101.5, -52, true, 1.15);
 
-    g.position.set(101, 0, -34);
+    g.position.set(111, 0, -38);
     root.add(g);
   }
 
-  // 4. 赤レンガ倉庫 (Red-Brick Meiji Warehouse) at (38, 97)
+  // 4. 赤レンガ倉庫 (Red-Brick Meiji Warehouse) at (42, 107)
   {
     const g = new THREE.Group();
     const warehouse = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(25.5, 8.2, 11.5), tracker), brickMat);
@@ -1272,11 +1272,11 @@ export function buildCityScene(scene: THREE.Scene): {
     belt.position.y = 4.5;
     g.add(belt);
 
-    g.position.set(38, 0, 97);
+    g.position.set(42, 0, 107);
     root.add(g);
   }
 
-  // 5. 国際ターミナル (International Harbor Terminal + Moored Cruise Ship & Lighthouse) at (-38, 97)
+  // 5. 国際ターミナル (International Harbor Terminal + Moored Cruise Ship & Lighthouse) at (-42, 107)
   const cruiseShipGroup = new THREE.Group();
   {
     const g = new THREE.Group();
@@ -1297,10 +1297,10 @@ export function buildCityScene(scene: THREE.Scene): {
     mast.position.set(10.5, 9.2, 0);
     g.add(mast);
 
-    g.position.set(-38, 0, 97);
+    g.position.set(-42, 0, 107);
     root.add(g);
 
-    // Moored Cruise / Ferry Ship out in the harbor (Z = 124)
+    // Moored Cruise / Ferry Ship out in the harbor (Z = 136)
     const hullMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x163252, roughness: 0.42 }), tracker);
     const hull = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(46, 4.4, 11.5), tracker), hullMat);
     hull.position.y = 1.8;
@@ -1327,10 +1327,10 @@ export function buildCityScene(scene: THREE.Scene): {
     funnel.position.set(-8, 12.2, 0);
     cruiseShipGroup.add(funnel);
 
-    cruiseShipGroup.position.set(-32, -0.7, 124);
+    cruiseShipGroup.position.set(-36, -0.7, 136);
     root.add(cruiseShipGroup);
 
-    // Classic Red-and-White Harbor Lighthouse at eastern breakwater (96, 114)
+    // Classic Red-and-White Harbor Lighthouse at eastern breakwater (106, 126)
     const lh = new THREE.Group();
     const lhBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(2.2, 2.8, 6, 12), tracker), whitePaintMat);
     lhBase.position.y = 3;
@@ -1344,11 +1344,11 @@ export function buildCityScene(scene: THREE.Scene): {
     const lantern = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 1.1, 1.8, 12), tracker), lampGlowMat);
     lantern.position.y = 16.3;
     lh.add(lantern);
-    lh.position.set(96, -0.8, 114);
+    lh.position.set(106, -0.8, 126);
     root.add(lh);
   }
 
-  // 6. 市役所・広場 (Civic Hall & Plaza) at (-101, 34)
+  // 6. 市役所・広場 (Civic Hall & Plaza) at (-111, 38)
   {
     const g = new THREE.Group();
     const baseBlock = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(17.5, 11, 22), tracker), officeMat);
@@ -1368,7 +1368,7 @@ export function buildCityScene(scene: THREE.Scene): {
     crown.position.y = 11.4;
     g.add(crown);
 
-    g.position.set(-101, 0, 34);
+    g.position.set(-111, 0, 38);
     root.add(g);
   }
 
@@ -1463,8 +1463,8 @@ export function buildCityScene(scene: THREE.Scene): {
     makeBorderBar(borderThickness, stop.length, -stop.width / 2, 0);
 
     // Realistic Japanese Bus Shelter placed on the LEFT sidewalk (+X in stop local space!)
-    // Stop center is 2.8m from curb (83.0 - 80.2 = 2.8); sidewalk spans +2.8 .. +6.3 in local +X
-    const shelterX = 4.4;
+    // Stop center is 3.5m from curb (94.0 - 90.5 = 3.5); sidewalk spans +3.5 .. +7.0 in local +X
+    const shelterX = 5.3;
     const shelter = new THREE.Group();
     shelter.position.set(shelterX, 0.16, -0.5);
 
@@ -1497,14 +1497,14 @@ export function buildCityScene(scene: THREE.Scene): {
     }
     stopGroup.add(shelter);
 
-    // Iconic Japanese Round Blue Bus Stop Sign Pole at front of bay (local +X = 3.25, +Z = 4.6)
+    // Iconic Japanese Round Blue Bus Stop Sign Pole at front of bay (local +X = 4.1, +Z = 5.6)
     const signPole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 2.75, 8), tracker), metalSilverMat);
-    signPole.position.set(3.25, 1.5, 4.6);
+    signPole.position.set(4.1, 1.5, 5.6);
     signPole.castShadow = true;
     stopGroup.add(signPole);
 
     const signBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.34, 0.28, 12), tracker), curbMat);
-    signBase.position.set(3.25, 0.28, 4.6);
+    signBase.position.set(4.1, 0.28, 5.6);
     stopGroup.add(signBase);
 
     const signTex = createBusStopSignTexture(stop, tracker);
@@ -1514,12 +1514,12 @@ export function buildCityScene(scene: THREE.Scene): {
     );
     const signDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.07, 20), tracker), signMat);
     signDisc.rotation.x = Math.PI / 2;
-    signDisc.position.set(3.25, 2.65, 4.6);
+    signDisc.position.set(4.1, 2.65, 5.6);
     stopGroup.add(signDisc);
 
     // Subtle floating beacon diamond above bus stop pole for active stop clarity
     const beaconGroup = new THREE.Group();
-    beaconGroup.position.set(3.25, 4.4, 4.6);
+    beaconGroup.position.set(4.1, 4.4, 5.6);
     const beaconMat = trackMat(
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 }),
       tracker,
@@ -1570,7 +1570,7 @@ export function buildCityScene(scene: THREE.Scene): {
     }
 
     // 3. Gentle harbor wave shimmer & cruise ship bobbing
-    foamStrip.position.z = 106.4 + Math.sin(elapsed * 1.4) * 0.32;
+    foamStrip.position.z = 116.4 + Math.sin(elapsed * 1.4) * 0.32;
     foamMat.opacity = 0.42 + 0.16 * Math.sin(elapsed * 1.8);
     cruiseShipGroup.position.y = -0.7 + Math.sin(elapsed * 0.85) * 0.14;
     cruiseShipGroup.rotation.z = Math.sin(elapsed * 0.6) * 0.008;

@@ -591,6 +591,43 @@ textarea:focus-visible {
   line-height: 1.25;
 }
 
+.sb-minimap-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sb-minimap-nav-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sb-compass-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(251, 191, 36, 0.6);
+  color: #fde047;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+  transition: transform 0.08s linear;
+}
+
+.sb-sound-quick.is-muted {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+.sb-sound-quick.is-on {
+  border-color: rgba(74, 222, 128, 0.45);
+}
+
 .sb-minimap-next-label {
   font-size: 0.66rem;
   color: var(--sb-text-muted);
@@ -874,33 +911,41 @@ textarea:focus-visible {
   box-shadow: 0 0 7px rgba(239, 68, 68, 0.65);
 }
 
-/* Shifter Console */
+/* Interactive Shift Lever Console (AT Vertical Lever & MT H-Pattern Lever) */
 .sb-shifter {
   display: flex;
   flex-direction: column;
   gap: 6px;
   border-top: 1px solid rgba(148, 163, 184, 0.2);
-  padding-top: 7px;
+  padding-top: 8px;
 }
 
-.sb-shifter-top {
+.sb-shifter-console {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.sb-shifter-meta {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
+  justify-content: space-between;
 }
 
 .sb-trans-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  gap: 4px;
   padding: 5px 9px;
   border-radius: 8px;
   border: 1px solid rgba(148, 163, 184, 0.35);
   background: #0b1322;
   color: #64748b;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 800;
-  flex-shrink: 0;
 }
 
 .sb-trans-toggle .is-current {
@@ -911,64 +956,37 @@ textarea:focus-visible {
   opacity: 0.45;
 }
 
-.sb-gear-gate {
-  display: flex;
-  flex: 1;
-  gap: 4px;
-  justify-content: space-between;
-}
-
-.sb-gear-btn {
-  flex: 1;
-  min-width: 28px;
-  height: 32px;
-  border-radius: 7px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
+.sb-park-btn {
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.32);
   background: #142033;
   color: #cbd5e1;
-  font-family: var(--sb-mono);
+  font-size: 0.76rem;
   font-weight: 800;
-  font-size: 0.85rem;
-  padding: 0;
 }
 
-.sb-gear-btn:hover {
-  background: #1e293b;
-}
-
-.sb-gear-btn.is-active {
-  background: linear-gradient(180deg, #38bdf8, #0284c7);
-  border-color: #bae6fd;
-  color: #061826;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
-}
-
-.sb-gear-btn.is-rev.is-active {
-  background: linear-gradient(180deg, #f87171, #dc2626);
-  border-color: #fecaca;
-  color: #fff;
-}
-
-.sb-gear-btn.is-park.is-active {
+.sb-park-btn.is-active {
   background: linear-gradient(180deg, #fbbf24, #d97706);
   border-color: #fef08a;
   color: #1c1104;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
 }
 
-.sb-shift-paddles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.sb-shift-paddles-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
 .sb-paddle-btn {
-  height: 34px;
-  border-radius: 9px;
+  height: 30px;
+  border-radius: 8px;
   border: 1px solid rgba(148, 163, 184, 0.35);
   background: linear-gradient(180deg, #1e293b, #0f172a);
   color: #e2e8f0;
   font-weight: 800;
-  font-size: 0.84rem;
+  font-size: 0.76rem;
   letter-spacing: 0.04em;
 }
 
@@ -980,6 +998,229 @@ textarea:focus-visible {
 .sb-paddle-btn:active {
   background: #0284c7;
   color: #fff;
+}
+
+/* AT Vertical Mechanical Shift Lever */
+.sb-at-lever-box {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 8px;
+  align-items: stretch;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #182334, #09101c);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+  min-height: 118px;
+}
+
+.sb-at-labels {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.sb-at-label-btn {
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: #101929;
+  color: #94a3b8;
+  font-family: var(--sb-mono);
+  font-weight: 800;
+  font-size: 0.82rem;
+  padding: 0;
+}
+
+.sb-at-label-btn.is-active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.sb-at-label-btn.is-rev.is-active {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.sb-at-label-btn.is-park.is-active {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #fbbf24;
+  color: #fef08a;
+}
+
+.sb-at-track {
+  position: relative;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 50%, #101827, #050a12);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  cursor: grab;
+  min-height: 102px;
+}
+
+.sb-at-track.is-dragging {
+  cursor: grabbing;
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+.sb-at-slot-groove {
+  position: absolute;
+  left: 50%;
+  top: 10%;
+  bottom: 10%;
+  width: 12px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: #02050a;
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(148, 163, 184, 0.22);
+}
+
+.sb-at-detent {
+  position: absolute;
+  left: 50%;
+  width: 24px;
+  height: 3px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+}
+
+.sb-at-knob {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 78%;
+  max-width: 112px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #475569, #1e293b 52%, #0f172a);
+  border: 1.5px solid #94a3b8;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 9px;
+  transition: top 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.sb-at-knob.is-drive {
+  border-color: #38bdf8;
+}
+
+.sb-at-knob.is-reverse {
+  border-color: #f87171;
+}
+
+.sb-at-knob.is-park {
+  border-color: #fbbf24;
+}
+
+.sb-at-knob-grip {
+  width: 26px;
+  height: 8px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) 0px,
+    rgba(255, 255, 255, 0.22) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+}
+
+.sb-at-knob-tag {
+  font-family: var(--sb-mono);
+  font-weight: 800;
+  font-size: 0.82rem;
+  color: #f8fafc;
+}
+
+/* MT 5-Speed H-Pattern Shift Gate & Knob */
+.sb-mt-gate-box {
+  position: relative;
+  min-height: 118px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1b273a, #0a1220);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.7);
+  cursor: grab;
+  overflow: hidden;
+}
+
+.sb-mt-gate-box.is-dragging {
+  cursor: grabbing;
+  border-color: rgba(56, 189, 248, 0.8);
+}
+
+.sb-mt-gate-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sb-mt-slot-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--sb-mono);
+  font-weight: 800;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  pointer-events: none;
+}
+
+.sb-mt-slot-label.is-rev {
+  color: #fca5a5;
+}
+
+.sb-mt-slot-label.is-active {
+  color: #fff;
+}
+
+.sb-mt-knob {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #64748b, #1e293b 58%, #020617);
+  border: 2px solid #38bdf8;
+  box-shadow: 0 7px 16px rgba(0, 0, 0, 0.75), 0 0 12px rgba(56, 189, 248, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: left 0.13s cubic-bezier(0.22, 1, 0.36, 1), top 0.13s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.sb-mt-knob.is-reverse {
+  border-color: #f87171;
+  box-shadow: 0 7px 16px rgba(0, 0, 0, 0.75), 0 0 12px rgba(248, 113, 113, 0.55);
+}
+
+.sb-mt-knob.is-neutral,
+.sb-mt-knob.is-parked {
+  border-color: #fbbf24;
+  box-shadow: 0 7px 16px rgba(0, 0, 0, 0.75), 0 0 10px rgba(251, 191, 36, 0.4);
+}
+
+.sb-mt-knob-cap {
+  font-family: var(--sb-mono);
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: #f8fafc;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 /* Right: Utility Switches + Pedals */

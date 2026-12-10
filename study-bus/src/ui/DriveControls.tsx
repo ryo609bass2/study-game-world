@@ -31,6 +31,7 @@ export interface DriveControlsProps {
   onToggleHeadlights: () => void;
   onToggleSound: () => void;
   onHorn: () => void;
+  onSelectCamera: (mode: CameraMode) => void;
   onCycleCamera: () => void;
   onOpenBusStopQuiz: () => void;
   onOpenRescueQuiz: () => void;
@@ -40,11 +41,13 @@ export interface DriveControlsProps {
   onResetPosition: () => void;
 }
 
-const CAMERA_LABELS: Record<CameraMode, string> = {
-  chase: '後方',
-  cockpit: '運転席',
-  orbit: '展示',
-};
+const CAMERA_OPTIONS: ReadonlyArray<{ mode: CameraMode; label: string; shortLabel: string }> = [
+  { mode: 'cockpit', label: '運転席', shortLabel: '運転席' },
+  { mode: 'hood', label: 'フロント', shortLabel: 'フロント' },
+  { mode: 'chase', label: '後方', shortLabel: '後方' },
+  { mode: 'overhead', label: '上空', shortLabel: '上空' },
+  { mode: 'orbit', label: '外観', shortLabel: '外観' },
+];
 
 const AT_SLOTS: ReadonlyArray<{ gear: GearPosition; yPct: number; label: string }> = [
   { gear: 'P', yPct: 12, label: 'P' },
@@ -135,6 +138,7 @@ export function DriveControls(props: DriveControlsProps) {
     onToggleHeadlights,
     onToggleSound,
     onHorn,
+    onSelectCamera,
     onCycleCamera,
     onOpenBusStopQuiz,
     onOpenRescueQuiz,
@@ -534,12 +538,28 @@ export function DriveControls(props: DriveControlsProps) {
           >
             ガレージ
           </button>
+          <div className="sb-camera-bar" role="group" aria-label="カメラ視点の切り替え">
+            {CAMERA_OPTIONS.map((opt) => {
+              const active = cameraMode === opt.mode;
+              return (
+                <button
+                  key={opt.mode}
+                  type="button"
+                  className={`sb-cam-pill ${active ? 'is-active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => onSelectCamera(opt.mode)}
+                >
+                  {opt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
           <button
             type="button"
-            className="sb-btn sb-btn-glass"
+            className="sb-btn sb-btn-glass sb-cam-cycle-mobile"
             onClick={onCycleCamera}
           >
-            視点: {CAMERA_LABELS[cameraMode]}
+            視点: {CAMERA_OPTIONS.find((o) => o.mode === cameraMode)?.label ?? '後方'}
           </button>
           <button
             type="button"

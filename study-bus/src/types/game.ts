@@ -96,7 +96,7 @@ export type ShiftAdvice =
 
 export type TurnSignal = 'off' | 'left' | 'right' | 'hazard';
 
-export type CameraMode = 'chase' | 'cockpit' | 'orbit';
+export type CameraMode = 'chase' | 'cockpit' | 'hood' | 'overhead' | 'orbit';
 
 export interface DriveInput {
   /** -1 = full left, 0 = straight, +1 = full right */

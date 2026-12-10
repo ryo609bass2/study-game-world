@@ -168,25 +168,85 @@ export function BusWorldCanvas({
       const cosH = Math.cos(state.heading);
 
       if (activeMode === 'cockpit') {
-        // Authentic right-hand-drive cockpit view inside the cabin looking through windshield
+        // Authentic right-hand-drive cockpit view showing dashboard, steering wheel, 3D shift lever & mirrors
         const lx = spec.cockpitEyeX;
-        const ly = spec.cockpitEyeHeight;
-        const lz = spec.cockpitEyeZ;
+        const ly = spec.cockpitEyeHeight + 0.04;
+        const lz = spec.cockpitEyeZ - 0.14;
 
         const eyeWorldX = state.x + lx * cosH + lz * sinH;
         const eyeWorldZ = state.z - lx * sinH + lz * cosH;
 
+        const lookSide = reduced ? 0 : state.steerNormalized * 1.8;
+        const rightX = -cosH;
+        const rightZ = sinH;
+
         camera.position.set(eyeWorldX, ly, eyeWorldZ);
-        desiredLookAt.set(eyeWorldX + sinH * 28, ly - 1.05, eyeWorldZ + cosH * 28);
+        desiredLookAt.set(
+          eyeWorldX + sinH * 28 + rightX * lookSide,
+          ly - 1.35,
+          eyeWorldZ + cosH * 28 + rightZ * lookSide,
+        );
         camera.lookAt(desiredLookAt);
 
-        if (Math.abs(camera.fov - 64) > 0.1) {
-          camera.fov = 64;
+        if (Math.abs(camera.fov - 68) > 0.1) {
+          camera.fov = 68;
           camera.updateProjectionMatrix();
         }
         smoothedCamPos.copy(camera.position);
         smoothedLookAt.copy(desiredLookAt);
         snapCameraRef.current = false;
+      } else if (activeMode === 'hood') {
+        // Dynamic front windshield / bumper perspective with wide forward visibility
+        const ly = spec.cockpitEyeHeight + 0.14;
+        const lz = spec.length * 0.5 + 0.16;
+
+        const frontX = state.x + lz * sinH;
+        const frontZ = state.z + lz * cosH;
+
+        camera.position.set(frontX, ly, frontZ);
+        desiredLookAt.set(frontX + sinH * 34, ly - 1.4, frontZ + cosH * 34);
+        camera.lookAt(desiredLookAt);
+
+        const targetFov = reduced ? 62 : 62 + Math.min(1, state.speedKmh / 80) * 5;
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
+          camera.updateProjectionMatrix();
+        }
+        smoothedCamPos.copy(camera.position);
+        smoothedLookAt.copy(desiredLookAt);
+        snapCameraRef.current = false;
+      } else if (activeMode === 'overhead') {
+        // High bird's-eye view ideal for wide turns and perfect bus-stop alignment
+        const camHeight = 16.5 + spec.length * 0.55;
+        const distBack = 7.5;
+        desiredCamPos.set(
+          state.x - sinH * distBack,
+          camHeight,
+          state.z - cosH * distBack,
+        );
+        desiredLookAt.set(
+          state.x + sinH * 4.5,
+          0.6,
+          state.z + cosH * 4.5,
+        );
+
+        const targetFov = 50;
+        if (Math.abs(camera.fov - targetFov) > 0.1) {
+          camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 7);
+          camera.updateProjectionMatrix();
+        }
+
+        if (snapCameraRef.current) {
+          smoothedCamPos.copy(desiredCamPos);
+          smoothedLookAt.copy(desiredLookAt);
+          snapCameraRef.current = false;
+        } else {
+          const alpha = 1 - Math.exp(-(reduced ? 14 : 7.5) * dt);
+          smoothedCamPos.lerp(desiredCamPos, alpha);
+          smoothedLookAt.lerp(desiredLookAt, alpha);
+        }
+        camera.position.copy(smoothedCamPos);
+        camera.lookAt(smoothedLookAt);
       } else if (activeMode === 'orbit') {
         // Heroic 3/4 showcase / garage orbit camera scaled to bus dimensions
         const orbitRadius = Math.max(8.6, spec.length * 0.92 + 2.4);

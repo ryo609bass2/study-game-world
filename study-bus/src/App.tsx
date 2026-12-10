@@ -48,7 +48,7 @@ import { GarageModal } from './ui/GarageModal.tsx';
 import { SettingsModal } from './ui/SettingsModal.tsx';
 import { StudyModal } from './ui/StudyModal.tsx';
 
-const CAMERA_CYCLE: CameraMode[] = ['chase', 'cockpit', 'orbit'];
+const CAMERA_CYCLE: CameraMode[] = ['cockpit', 'hood', 'chase', 'overhead', 'orbit'];
 
 const EMPTY_INPUT: DriveInput = {
   steer: 0,
@@ -115,7 +115,7 @@ export function App() {
     if (!audioRef.current) {
       audioRef.current = new BusAudioEngine();
     }
-    audioRef.current.init();
+    audioRef.current.unlockFromGesture();
     audioRef.current.setEnabled(saveRef.current.settings.soundEnabled, saveRef.current.settings.volume);
     return audioRef.current;
   }, []);
@@ -142,16 +142,31 @@ export function App() {
     };
   }, []);
 
-  // Unlock Web Audio on first user interaction
+  // Reliably unlock Web Audio on iOS / iPadOS Safari across touchstart, touchend, click, pointerdown, and keydown
   useEffect(() => {
     const unlock = () => {
-      ensureAudio();
+      if (!audioRef.current || !audioRef.current.isRunning()) {
+        ensureAudio();
+      }
     };
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && audioRef.current && !audioRef.current.isRunning()) {
+        ensureAudio();
+      }
+    };
+    window.addEventListener('touchstart', unlock, { capture: true, passive: true });
+    window.addEventListener('touchend', unlock, { capture: true, passive: true });
+    window.addEventListener('click', unlock, { capture: true });
+    window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('touchstart', unlock, { capture: true });
+      window.removeEventListener('touchend', unlock, { capture: true });
+      window.removeEventListener('click', unlock, { capture: true });
+      window.removeEventListener('pointerdown', unlock, { capture: true });
+      window.removeEventListener('keydown', unlock, { capture: true });
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [ensureAudio]);
 
@@ -192,14 +207,18 @@ export function App() {
 
   const handleToggleSound = useCallback(() => {
     const nextEnabled = !saveRef.current.settings.soundEnabled;
-    if (nextEnabled) {
-      ensureAudio();
-    }
     setSave((prev) => ({
       ...prev,
       settings: { ...prev.settings, soundEnabled: nextEnabled },
       updatedAt: new Date().toISOString(),
     }));
+    if (nextEnabled) {
+      const audio = ensureAudio();
+      audio.setEnabled(true, saveRef.current.settings.volume);
+      audio.playShift();
+    } else {
+      audioRef.current?.setEnabled(false, saveRef.current.settings.volume);
+    }
     showToast(nextEnabled ? '走行音・効果音をONにしました。' : 'サウンドを消音にしました。', 2200);
   }, [ensureAudio, showToast]);
 
@@ -285,6 +304,10 @@ export function App() {
     const audio = ensureAudio();
     audio.playHorn(activeBusRef.current.tier >= 3);
   }, [ensureAudio]);
+
+  const handleSelectCamera = useCallback((mode: CameraMode) => {
+    setCameraMode(mode);
+  }, []);
 
   const handleCycleCamera = useCallback(() => {
     setCameraMode((prev) => {
@@ -797,6 +820,7 @@ export function App() {
           onToggleHeadlights={handleToggleHeadlights}
           onToggleSound={handleToggleSound}
           onHorn={handleHorn}
+          onSelectCamera={handleSelectCamera}
           onCycleCamera={handleCycleCamera}
           onOpenBusStopQuiz={handleOpenBusStopQuiz}
           onOpenRescueQuiz={handleOpenRescueQuiz}

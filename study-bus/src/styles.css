@@ -628,6 +628,45 @@ textarea:focus-visible {
   border-color: rgba(74, 222, 128, 0.45);
 }
 
+/* 5-View Camera Quick Selector Pills */
+.sb-camera-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  backdrop-filter: blur(10px);
+}
+
+.sb-cam-pill {
+  border: 0;
+  border-radius: 7px;
+  padding: 5px 9px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.sb-cam-pill:hover {
+  color: #fff;
+  background: rgba(148, 163, 184, 0.18);
+}
+
+.sb-cam-pill.is-active {
+  background: linear-gradient(180deg, #38bdf8, #0284c7);
+  color: #061826;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.4);
+}
+
+.sb-cam-cycle-mobile {
+  display: none;
+}
+
 .sb-minimap-next-label {
   font-size: 0.66rem;
   color: var(--sb-text-muted);
@@ -2365,6 +2404,21 @@ textarea:focus-visible {
 }
 
 @media (max-width: 720px) {
+  .sb-camera-bar {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sb-camera-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sb-cam-pill {
+    padding: 5px 8px;
+    font-size: 0.74rem;
+  }
+
   .sb-cockpit-bottom {
     grid-template-columns: 1fr 1fr;
     grid-template-rows: auto auto;

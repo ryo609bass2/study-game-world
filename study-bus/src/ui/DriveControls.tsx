@@ -20,6 +20,7 @@ export interface DriveControlsProps {
   cameraMode: CameraMode;
   coins: number;
   soundEnabled: boolean;
+  audioReady: boolean;
   statusMessage: string | null;
   onInputChange: (partial: Partial<DriveInput>) => void;
   onShiftGear: (gear: GearPosition) => void;
@@ -127,6 +128,7 @@ export function DriveControls(props: DriveControlsProps) {
     cameraMode,
     coins,
     soundEnabled,
+    audioReady,
     statusMessage,
     onInputChange,
     onShiftGear,
@@ -563,13 +565,27 @@ export function DriveControls(props: DriveControlsProps) {
           </button>
           <button
             type="button"
-            className={`sb-btn sb-btn-glass sb-sound-quick ${soundEnabled ? 'is-on' : 'is-muted'}`}
-            aria-pressed={soundEnabled}
-            aria-label={soundEnabled ? 'サウンドをミュート' : 'サウンドをオン'}
-            title={soundEnabled ? 'サウンドON（クリックで消音）' : 'サウンドOFF（クリックで再生）'}
+            className={`sb-btn sb-btn-glass sb-sound-quick ${
+              !soundEnabled ? 'is-muted' : audioReady ? 'is-on' : 'is-needs-tap'
+            }`}
+            aria-pressed={soundEnabled && audioReady}
+            aria-label={
+              !soundEnabled
+                ? 'サウンドをオン'
+                : audioReady
+                  ? 'サウンドをミュート'
+                  : 'タップしてサウンドを開始'
+            }
+            title={
+              !soundEnabled
+                ? 'サウンドOFF（タップで再生）'
+                : audioReady
+                  ? 'サウンドON（タップで消音）'
+                  : 'タップすると走行音・効果音が出ます'
+            }
             onClick={onToggleSound}
           >
-            {soundEnabled ? '🔊 音ON' : '🔇 消音'}
+            {!soundEnabled ? '🔇 消音' : audioReady ? '🔊 音ON' : '🔊 音を出す'}
           </button>
           <button
             type="button"

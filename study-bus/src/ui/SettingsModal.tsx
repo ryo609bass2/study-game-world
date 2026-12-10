@@ -9,6 +9,8 @@ import type {
 
 export interface SettingsModalProps {
   save: SaveData;
+  audioReady?: boolean;
+  onTestSound?: () => void;
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onExportJson: () => void;
   onImportJson: (raw: string) => { ok: boolean; error?: string };
@@ -25,6 +27,8 @@ const TEXT_SCALE_OPTIONS: Array<{ value: 1 | 1.15 | 1.3; label: string }> = [
 export function SettingsModal(props: SettingsModalProps) {
   const {
     save,
+    audioReady = false,
+    onTestSound,
     onUpdateSettings,
     onExportJson,
     onImportJson,
@@ -315,6 +319,26 @@ export function SettingsModal(props: SettingsModalProps) {
                 <span className="sb-volume-value">{volumePct}%</span>
               </div>
             </div>
+
+            {onTestSound ? (
+              <div className="sb-setting-row">
+                <div className="sb-setting-info">
+                  <span className="sb-setting-label">
+                    サウンド確認（状態: {!settings.soundEnabled ? '消音中' : audioReady ? '再生中' : 'タップ待機中'}）
+                  </span>
+                  <span className="sb-setting-help">
+                    iPad・iPhoneで音が出ないときは本体の音量を上げて下のボタンを押してください
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-primary"
+                  onClick={onTestSound}
+                >
+                  🔊 テスト音を鳴らす
+                </button>
+              </div>
+            ) : null}
           </section>
 
           {/* School Shared Device / Guest Mode */}

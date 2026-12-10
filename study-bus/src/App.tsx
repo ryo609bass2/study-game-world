@@ -14,6 +14,7 @@ import {
 } from './engine/physics.ts';
 import { BUS_CATALOG, getBusById } from './game/buses.ts';
 import { BusAudioEngine } from './game/sound.ts';
+import type { AudioRuntimeState } from './game/sound.ts';
 import {
   exportSaveJson,
   importSaveJson,
@@ -76,6 +77,7 @@ export function App() {
     'バス停に停まってクイズに答えるか、「学習でコイン獲得」で大型バスを目指そう！',
   );
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [audioRuntimeState, setAudioRuntimeState] = useState<AudioRuntimeState>('uninitialized');
 
   const activeBus = useMemo(() => getBusById(save.selectedBusId), [save.selectedBusId]);
   const activeBusRef = useRef(activeBus);
@@ -114,9 +116,11 @@ export function App() {
   const ensureAudio = useCallback(() => {
     if (!audioRef.current) {
       audioRef.current = new BusAudioEngine();
+      audioRef.current.onStateChange(setAudioRuntimeState);
     }
     audioRef.current.unlockFromGesture();
     audioRef.current.setEnabled(saveRef.current.settings.soundEnabled, saveRef.current.settings.volume);
+    setAudioRuntimeState(audioRef.current.getState());
     return audioRef.current;
   }, []);
 
@@ -206,6 +210,15 @@ export function App() {
   );
 
   const handleToggleSound = useCallback(() => {
+    // If sound is enabled in settings but iOS Safari hasn't unlocked audio yet, unlock & chime instead of muting!
+    if (saveRef.current.settings.soundEnabled && audioRuntimeState !== 'running') {
+      const audio = ensureAudio();
+      audio.setEnabled(true, saveRef.current.settings.volume);
+      audio.playTestChime();
+      showToast('サウンドを有効化しました！走行音と効果音が鳴ります。', 2600);
+      return;
+    }
+
     const nextEnabled = !saveRef.current.settings.soundEnabled;
     setSave((prev) => ({
       ...prev,
@@ -215,12 +228,19 @@ export function App() {
     if (nextEnabled) {
       const audio = ensureAudio();
       audio.setEnabled(true, saveRef.current.settings.volume);
-      audio.playShift();
+      audio.playTestChime();
     } else {
       audioRef.current?.setEnabled(false, saveRef.current.settings.volume);
     }
     showToast(nextEnabled ? '走行音・効果音をONにしました。' : 'サウンドを消音にしました。', 2200);
-  }, [ensureAudio, showToast]);
+  }, [audioRuntimeState, ensureAudio, showToast]);
+
+  const handleTestSound = useCallback(() => {
+    const audio = ensureAudio();
+    audio.setEnabled(true, saveRef.current.settings.volume);
+    audio.playTestChime();
+    audio.playHorn(activeBusRef.current.tier >= 3);
+  }, [ensureAudio]);
 
   const handleShiftGear = useCallback(
     (gear: GearPosition) => {
@@ -809,6 +829,7 @@ export function App() {
           cameraMode={cameraMode}
           coins={save.coins}
           soundEnabled={save.settings.soundEnabled}
+          audioReady={audioRuntimeState === 'running'}
           statusMessage={statusMessage}
           onInputChange={handleInputChange}
           onShiftGear={handleShiftGear}
@@ -860,6 +881,8 @@ export function App() {
       {screen === 'settings' ? (
         <SettingsModal
           save={save}
+          audioReady={audioRuntimeState === 'running'}
+          onTestSound={handleTestSound}
           onUpdateSettings={handleUpdateSettings}
           onExportJson={handleExportJson}
           onImportJson={handleImportJson}

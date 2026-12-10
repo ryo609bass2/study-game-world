@@ -628,6 +628,13 @@ textarea:focus-visible {
   border-color: rgba(74, 222, 128, 0.45);
 }
 
+.sb-sound-quick.is-needs-tap {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: #fbbf24;
+  color: #fef08a;
+  animation: sb-pulse-glow 1.8s ease-in-out infinite;
+}
+
 /* 5-View Camera Quick Selector Pills */
 .sb-camera-bar {
   display: inline-flex;

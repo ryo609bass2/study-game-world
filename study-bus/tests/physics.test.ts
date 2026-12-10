@@ -308,10 +308,12 @@ test('20m widened city map has full clearance for the largest double-decker at s
 test('audio engine driving, air brake, and reverse beep methods safely run without Web Audio', () => {
   const audio = new BusAudioEngine()
   assert.equal(audio.isRunning(), false)
+  assert.equal(audio.getState(), 'unavailable')
   audio.unlockFromGesture()
   audio.init()
   audio.setEnabled(true, 0.7)
   audio.updateEngine(1850, 48, 0.8, 3, false)
+  audio.playTestChime()
   audio.playShift()
   audio.playAirBrake()
   audio.playReverseBeep()
